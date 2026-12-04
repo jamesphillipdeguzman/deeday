@@ -5,6 +5,8 @@ import { computeGuestMergeMembers, loadLocalMembers, saveLocalMembers } from '..
 const makeMember = (
   overrides: Partial<BirthdayMember> & Pick<BirthdayMember, 'id' | 'name' | 'birthMonth' | 'birthDay'>
 ): BirthdayMember => ({
+  eventType: 'birthday',
+  eventLabel: null,
   birthYear: 1995,
   relationship: 'Friend',
   tags: [],

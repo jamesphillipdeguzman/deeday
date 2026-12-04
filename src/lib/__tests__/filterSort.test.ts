@@ -17,6 +17,8 @@ const makeItem = (
   const member: BirthdayMember = {
     id,
     name,
+    eventType: 'birthday',
+    eventLabel: null,
     birthMonth,
     birthDay,
     birthYear,

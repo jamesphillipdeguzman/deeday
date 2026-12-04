@@ -1,5 +1,5 @@
 import type { BirthdayCalculation, BirthdayMember, UserPreferences } from '../types/birthday'
-import { calculateBirthdayInfo } from './birthday'
+import { calculateBirthdayInfo, formatMilestoneText } from './birthday'
 import { logger } from './logger'
 
 export interface DueReminder {
@@ -79,13 +79,23 @@ export function dispatchBrowserNotifications(unfired: DueReminder[]): string[] {
   const newlyFired: string[] = []
   for (const item of unfired) {
     try {
+      const eventType = item.member.eventType ?? 'birthday'
+      const eventWord =
+        eventType === 'anniversary'
+          ? 'anniversary'
+          : eventType === 'special_day'
+            ? item.member.eventLabel || 'special day'
+            : 'birthday'
       const title =
         item.offsetDays === 0
-          ? `Happy Birthday, ${item.member.name}!`
-          : `${item.member.name}'s birthday is in ${item.offsetDays} day${item.offsetDays === 1 ? '' : 's'}`
+          ? eventType === 'birthday'
+            ? `Happy Birthday, ${item.member.name}!`
+            : `${item.member.name}: ${eventWord} is today!`
+          : `${item.member.name}'s ${eventWord} is in ${item.offsetDays} day${item.offsetDays === 1 ? '' : 's'}`
       const bodyParts = [item.member.relationship, item.calc.formattedDate]
-      if (item.calc.turningAge !== null) {
-        bodyParts.push(`Turning ${item.calc.turningAge}`)
+      const milestone = formatMilestoneText(eventType, item.calc.turningAge, item.calc.isToday)
+      if (milestone) {
+        bodyParts.push(milestone)
       }
       new Notification(title, {
         body: bodyParts.join(' • '),

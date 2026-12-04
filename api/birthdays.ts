@@ -6,9 +6,13 @@ import { getSql } from './_lib/db.js'
 import { parseBody, sendJson, verifyCsrfOrigin } from './_lib/http.js'
 import { birthdayMemberInputSchema } from './_lib/validation.js'
 
+type EventType = 'birthday' | 'anniversary' | 'special_day'
+
 interface BirthdayMemberDto {
   id: string
   name: string
+  eventType: EventType
+  eventLabel: string | null
   birthMonth: number
   birthDay: number
   birthYear: number | null
@@ -31,6 +35,8 @@ interface EncryptedSensitivePayload {
 interface DbBirthdayRow {
   id: string
   name: string
+  event_type: string | null
+  event_label: string | null
   relationship: string
   birthdate_enc: string | null
   birth_month: number | null
@@ -59,10 +65,18 @@ function parseLegacyGiftIdeas(raw: string | null): string[] {
     .filter(Boolean)
 }
 
+function normalizeEventType(raw: string | null | undefined): EventType {
+  if (raw === 'anniversary' || raw === 'special_day') return raw
+  return 'birthday'
+}
+
 function rowToMember(
   row: DbBirthdayRow,
   userId: string
 ): { member: BirthdayMemberDto; needsBackfill: boolean; encryptedPayload?: string } {
+  const eventType = normalizeEventType(row.event_type)
+  const eventLabel = row.event_label ? String(row.event_label) : null
+
   if (row.birthdate_enc) {
     const decrypted = decryptForUser<EncryptedSensitivePayload>(row.birthdate_enc, userId)
     return {
@@ -70,6 +84,8 @@ function rowToMember(
       member: {
         id: String(row.id),
         name: String(row.name),
+        eventType,
+        eventLabel,
         relationship: String(row.relationship),
         birthMonth: Number(decrypted.birthMonth),
         birthDay: Number(decrypted.birthDay),
@@ -98,6 +114,8 @@ function rowToMember(
     member: {
       id: String(row.id),
       name: String(row.name),
+      eventType,
+      eventLabel,
       relationship: String(row.relationship),
       ...legacyPayload,
       tags: Array.isArray(row.tags) ? row.tags : [],
@@ -124,7 +142,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'GET') {
       const rows = (await sql`
-        SELECT id, name, relationship, birthdate_enc,
+        SELECT id, name, event_type, event_label, relationship, birthdate_enc,
                birth_month, birth_day, birth_year,
                tags, notes, gift_ideas, created_at, updated_at
         FROM public.birthdays
@@ -181,6 +199,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             : crypto.randomUUID()
 
         const d = parsed.data
+        const eventLabelToSave = d.eventType === 'special_day' ? d.eventLabel : null
         const encryptedPayload = encryptForUser(
           {
             birthMonth: d.birthMonth,
@@ -194,17 +213,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         const inserted = (await sql`
           INSERT INTO public.birthdays (
-            id, user_id, name, relationship, birthdate_enc,
+            id, user_id, name, event_type, event_label, relationship, birthdate_enc,
             birth_month, birth_day, birth_year,
             tags, notes, gift_ideas
           )
           VALUES (
-            ${candidateId}, ${user.id}, ${d.name}, ${d.relationship}, ${encryptedPayload},
+            ${candidateId}, ${user.id}, ${d.name}, ${d.eventType}, ${eventLabelToSave},
+            ${d.relationship}, ${encryptedPayload},
             NULL, NULL, NULL,
             ${d.tags}, '', ''
           )
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name,
+            event_type = EXCLUDED.event_type,
+            event_label = EXCLUDED.event_label,
             relationship = EXCLUDED.relationship,
             birthdate_enc = EXCLUDED.birthdate_enc,
             birth_month = NULL,
@@ -214,7 +236,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             notes = '',
             gift_ideas = ''
           WHERE public.birthdays.user_id = ${user.id}
-          RETURNING id, name, relationship, birthdate_enc,
+          RETURNING id, name, event_type, event_label, relationship, birthdate_enc,
                     birth_month, birth_day, birth_year,
                     tags, notes, gift_ideas, created_at, updated_at
         `) as DbBirthdayRow[]
@@ -227,7 +249,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return sendJson(res, 201, { members: savedMembers })
     }
 
-    if (req.method === 'PUT') {
+    if (req.method === 'PUT' || req.method === 'PATCH') {
       const bodyResult = parseBody<{ id?: unknown } & Record<string, unknown>>(req)
       if (!bodyResult.ok) {
         return sendJson(res, bodyResult.status, { error: bodyResult.error })
@@ -247,6 +269,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const d = parsed.data
+      const eventLabelToSave = d.eventType === 'special_day' ? d.eventLabel : null
       const encryptedPayload = encryptForUser(
         {
           birthMonth: d.birthMonth,
@@ -262,6 +285,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         UPDATE public.birthdays
         SET
           name = ${d.name},
+          event_type = ${d.eventType},
+          event_label = ${eventLabelToSave},
           relationship = ${d.relationship},
           birthdate_enc = ${encryptedPayload},
           birth_month = NULL,
@@ -271,7 +296,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           notes = '',
           gift_ideas = ''
         WHERE id = ${idCheck.data} AND user_id = ${user.id}
-        RETURNING id, name, relationship, birthdate_enc,
+        RETURNING id, name, event_type, event_label, relationship, birthdate_enc,
                   birth_month, birth_day, birth_year,
                   tags, notes, gift_ideas, created_at, updated_at
       `) as DbBirthdayRow[]
@@ -304,7 +329,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return sendJson(res, 200, { deletedId: idCheck.data })
     }
 
-    res.setHeader('Allow', 'GET, POST, PUT, DELETE')
+    res.setHeader('Allow', 'GET, POST, PUT, PATCH, DELETE')
     return sendJson(res, 405, { error: 'Method not allowed' })
   } catch (err) {
     console.error('[api/birthdays] error:', err instanceof Error ? err.name : 'UnknownError')

@@ -1,6 +1,7 @@
-import type { BirthdayCalculation, BirthdayMember } from '../types/birthday'
+import type { BirthdayCalculation, BirthdayMember, EventType } from '../types/birthday'
 
 export type FilterTab = 'all' | 'today' | 'month' | 'upcoming' | 'recent'
+export type EventTypeFilter = 'all' | EventType
 export type SortOption = 'soonest' | 'name' | 'age'
 
 export interface MemberWithCalc {
@@ -11,6 +12,7 @@ export interface MemberWithCalc {
 export interface FilterSortOptions {
   searchTerm: string
   activeTab: FilterTab
+  eventTypeFilter?: EventTypeFilter
   selectedTag: string
   sortBy: SortOption
 }
@@ -46,6 +48,14 @@ export function filterAndSortMembers(
     if (options.activeTab === 'recent' && !calc.isRecent) return false
 
     if (
+      options.eventTypeFilter &&
+      options.eventTypeFilter !== 'all' &&
+      (member.eventType ?? 'birthday') !== options.eventTypeFilter
+    ) {
+      return false
+    }
+
+    if (
       options.selectedTag !== 'all' &&
       !member.tags.some((t) => t.trim().toLowerCase() === tagLower)
     ) {
@@ -56,6 +66,7 @@ export function filterAndSortMembers(
     return (
       member.name.toLowerCase().includes(q) ||
       member.relationship.toLowerCase().includes(q) ||
+      (member.eventLabel?.toLowerCase().includes(q) ?? false) ||
       member.notes.toLowerCase().includes(q) ||
       member.tags.some((t) => t.toLowerCase().includes(q)) ||
       member.giftIdeas.some((g) => g.toLowerCase().includes(q))

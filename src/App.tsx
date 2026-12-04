@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Bell,
+  Cake,
   Calendar,
   Cloud,
   CloudOff,
   Download,
   Edit3,
   Gift,
+  Heart,
   LogIn,
   LogOut,
   Plus,
   Search,
   Settings,
   Sparkles,
+  Star,
   Tag,
   Trash2,
   Undo2,
@@ -23,10 +26,15 @@ import type {
   SyncStatus,
   UserPreferences,
 } from './types/birthday'
-import { calculateBirthdayInfo, getDefaultPreferences } from './lib/birthday'
+import {
+  calculateBirthdayInfo,
+  formatMilestoneText,
+  getDefaultPreferences,
+} from './lib/birthday'
 import {
   extractUniqueTags,
   filterAndSortMembers,
+  type EventTypeFilter,
   type FilterTab,
   type MemberWithCalc,
   type SortOption,
@@ -83,6 +91,7 @@ function App() {
 
   const [searchTerm, setSearchTerm] = useState('')
   const [activeTab, setActiveTab] = useState<FilterTab>('all')
+  const [eventTypeFilter, setEventTypeFilter] = useState<EventTypeFilter>('all')
   const [selectedTag, setSelectedTag] = useState<string>('all')
   const [sortBy, setSortBy] = useState<SortOption>('soonest')
 
@@ -436,10 +445,11 @@ function App() {
       filterAndSortMembers(membersWithCalc, {
         searchTerm,
         activeTab,
+        eventTypeFilter,
         selectedTag,
         sortBy,
       }),
-    [membersWithCalc, searchTerm, activeTab, selectedTag, sortBy]
+    [membersWithCalc, searchTerm, activeTab, eventTypeFilter, selectedTag, sortBy]
   )
 
   const renderSyncBadge = () => {
@@ -548,7 +558,7 @@ function App() {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700 text-sm font-medium shadow-sm"
             >
               <Plus className="h-4 w-4" />
-              Add Birthday
+              Add Special Day
             </button>
           </div>
         </div>
@@ -595,7 +605,7 @@ function App() {
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700 text-sm font-medium shadow-sm"
                   >
                     <Plus className="h-4 w-4" />
-                    Add Birthday
+                    Add Special Day
                   </button>
                   {view === 'landing' && (
                     <button
@@ -688,7 +698,19 @@ function App() {
               />
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <select
+                aria-label="Filter by event type"
+                value={eventTypeFilter}
+                onChange={(e) => setEventTypeFilter(e.target.value as EventTypeFilter)}
+                className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+              >
+                <option value="all">All Events</option>
+                <option value="birthday">Birthdays</option>
+                <option value="anniversary">Anniversaries</option>
+                <option value="special_day">Special Days</option>
+              </select>
+
               {allTags.length > 0 && (
                 <select
                   aria-label="Filter by tag"
@@ -783,6 +805,7 @@ function App() {
               onClick={() => {
                 setSearchTerm('')
                 setActiveTab('all')
+                setEventTypeFilter('all')
                 setSelectedTag('all')
               }}
               className="text-xs font-medium text-purple-700 dark:text-purple-300 hover:underline"
@@ -792,7 +815,14 @@ function App() {
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 gap-4">
-            {filteredAndSorted.map(({ member, calc }) => (
+            {filteredAndSorted.map(({ member, calc }) => {
+              const eventType = member.eventType ?? 'birthday'
+              const milestoneText = formatMilestoneText(
+                eventType,
+                calc.turningAge,
+                calc.isToday
+              )
+              return (
               <article
                 key={member.id}
                 className={`bg-white dark:bg-gray-900 rounded-2xl border p-4 shadow-sm flex flex-col justify-between gap-3 transition ${
@@ -804,16 +834,34 @@ function App() {
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h2 className="font-bold text-gray-900 dark:text-gray-100 text-base flex items-center gap-1.5">
-                        {member.name}
+                      <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                        {eventType === 'anniversary' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                            <Heart className="h-3 w-3" />
+                            Anniversary
+                          </span>
+                        ) : eventType === 'special_day' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                            <Star className="h-3 w-3" />
+                            {member.eventLabel || 'Special Day'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
+                            <Cake className="h-3 w-3" />
+                            Birthday
+                          </span>
+                        )}
                         {calc.isLeapDayBirthday && (
                           <span
-                            title="Leap-day birthday (Feb 29)"
+                            title="Leap-day date (Feb 29)"
                             className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200"
                           >
                             Leap Day
                           </span>
                         )}
+                      </div>
+                      <h2 className="font-bold text-gray-900 dark:text-gray-100 text-base">
+                        {member.name}
                       </h2>
                       <p className="text-xs text-gray-600 dark:text-gray-400">{member.relationship}</p>
                     </div>
@@ -838,9 +886,9 @@ function App() {
                   <p className="text-sm text-purple-800 dark:text-purple-300 font-medium flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5 text-purple-500 dark:text-purple-400" />
                     <span>{calc.formattedDate}</span>
-                    {calc.turningAge !== null && (
+                    {milestoneText && (
                       <span className="text-gray-600 dark:text-gray-400 font-normal">
-                        • {calc.isToday ? `Turning ${calc.turningAge} today` : `Turning ${calc.turningAge}`}
+                        • {milestoneText}
                       </span>
                     )}
                   </p>
@@ -922,7 +970,8 @@ function App() {
                   </button>
                 </div>
               </article>
-            ))}
+              )
+            })}
           </div>
         )}
       </main>

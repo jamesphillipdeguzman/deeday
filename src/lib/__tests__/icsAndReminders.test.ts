@@ -6,6 +6,8 @@ import { buildReminderIdempotencyKey, evaluateDueReminders } from '../reminders'
 const sampleMember: BirthdayMember = {
   id: 'm-1',
   name: 'Elena, Vance; Jr.',
+  eventType: 'birthday',
+  eventLabel: null,
   birthMonth: 6,
   birthDay: 15,
   birthYear: 1990,

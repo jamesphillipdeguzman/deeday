@@ -13,6 +13,8 @@ describe('validation & storage migration', () => {
   it('validates member input and rejects invalid calendar dates or empty fields', () => {
     const valid = validateMemberInput({
       name: '  Ada Lovelace ',
+      eventType: 'birthday',
+      eventLabel: null,
       birthMonth: 12,
       birthDay: 10,
       birthYear: 1855,
@@ -30,6 +32,8 @@ describe('validation & storage migration', () => {
 
     const invalidDate = validateMemberInput({
       name: 'Bob',
+      eventType: 'birthday',
+      eventLabel: null,
       birthMonth: 2,
       birthDay: 29,
       birthYear: 2025,

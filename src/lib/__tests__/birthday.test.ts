@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   calculateBirthdayInfo,
   formatCalendarDate,
+  formatMilestoneText,
+  formatOrdinal,
   getTodayInTimezone,
   isLeapYear,
   isValidCalendarDate,
@@ -104,5 +106,20 @@ describe('birthday date & timezone engine', () => {
     expect(info.turningAge).toBeNull()
     expect(info.formattedDate).toBe('December 25')
     expect(formatCalendarDate(2, 29, null)).toBe('February 29')
+  })
+
+  it('formats ordinals and event milestone labels accurately', () => {
+    expect(formatOrdinal(1)).toBe('1st')
+    expect(formatOrdinal(2)).toBe('2nd')
+    expect(formatOrdinal(3)).toBe('3rd')
+    expect(formatOrdinal(11)).toBe('11th')
+    expect(formatOrdinal(12)).toBe('12th')
+    expect(formatOrdinal(21)).toBe('21st')
+
+    expect(formatMilestoneText('birthday', 30, false)).toBe('Turning 30')
+    expect(formatMilestoneText('birthday', 30, true)).toBe('Turning 30 today')
+    expect(formatMilestoneText('anniversary', 12, false)).toBe('12th Anniversary')
+    expect(formatMilestoneText('special_day', 5, false)).toBe('5 yrs')
+    expect(formatMilestoneText('anniversary', null, false)).toBeNull()
   })
 })

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
-import { Plus, X } from 'lucide-react'
-import type { BirthdayMember, BirthdayMemberInput } from '../types/birthday'
+import { Cake, Heart, Plus, Star, X } from 'lucide-react'
+import type { BirthdayMember, BirthdayMemberInput, EventType } from '../types/birthday'
 import { daysInMonth } from '../lib/birthday'
 import { validateMemberInput } from '../lib/validation'
 
@@ -27,6 +27,8 @@ interface MemberModalProps {
 }
 
 export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberModalProps) {
+  const [eventType, setEventType] = useState<EventType>('birthday')
+  const [eventLabel, setEventLabel] = useState('')
   const [name, setName] = useState('')
   const [relationship, setRelationship] = useState('')
   const [birthMonth, setBirthMonth] = useState(1)
@@ -43,6 +45,8 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
   useEffect(() => {
     if (!isOpen) return
     if (editingMember) {
+      setEventType(editingMember.eventType ?? 'birthday')
+      setEventLabel(editingMember.eventLabel ?? '')
       setName(editingMember.name)
       setRelationship(editingMember.relationship)
       setBirthMonth(editingMember.birthMonth)
@@ -53,6 +57,8 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
       setNotes(editingMember.notes)
       setGiftIdeas(editingMember.giftIdeas)
     } else {
+      setEventType('birthday')
+      setEventLabel('')
       setName('')
       setRelationship('')
       setBirthMonth(1)
@@ -97,6 +103,8 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
 
     const input: BirthdayMemberInput = {
       name,
+      eventType,
+      eventLabel: eventType === 'special_day' ? eventLabel.trim() || null : null,
       relationship,
       birthMonth,
       birthDay,
@@ -123,6 +131,28 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
     }
   }
 
+  const typeLabel =
+    eventType === 'anniversary'
+      ? 'Anniversary'
+      : eventType === 'special_day'
+        ? 'Special Day'
+        : 'Birthday'
+
+  const namePlaceholder =
+    eventType === 'anniversary'
+      ? 'e.g., James & Angel'
+      : eventType === 'special_day'
+        ? 'e.g., Person or Milestone'
+        : 'e.g., Maya Lin'
+
+  const yearLabel = eventType === 'birthday' ? 'Birth Year' : 'Year'
+
+  const eventTypes: { value: EventType; label: string; Icon: typeof Cake }[] = [
+    { value: 'birthday', label: 'Birthday', Icon: Cake },
+    { value: 'anniversary', label: 'Anniversary', Icon: Heart },
+    { value: 'special_day', label: 'Special Day', Icon: Star },
+  ]
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 dark:bg-black/70 p-4 overflow-y-auto"
@@ -133,7 +163,7 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
       <div className="bg-white dark:bg-gray-900 dark:border dark:border-gray-800 rounded-2xl shadow-xl max-w-lg w-full p-6 my-8">
         <div className="flex items-center justify-between mb-4">
           <h2 id="member-modal-title" className="text-xl font-bold text-gray-900 dark:text-gray-100">
-            {editingMember ? 'Edit Birthday' : 'Add Birthday'}
+            {editingMember ? `Edit ${typeLabel}` : `Add ${typeLabel}`}
           </h2>
           <button
             type="button"
@@ -146,6 +176,57 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          <div>
+            <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+              Event Type
+            </span>
+            <div
+              role="group"
+              aria-label="Event type"
+              className="grid grid-cols-3 gap-2 p-1 rounded-xl bg-gray-100 dark:bg-gray-800"
+            >
+              {eventTypes.map(({ value, label, Icon }) => {
+                const active = eventType === value
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setEventType(value)}
+                    className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold transition ${
+                      active
+                        ? 'bg-white dark:bg-gray-900 text-purple-700 dark:text-purple-300 shadow-sm'
+                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {eventType === 'special_day' && (
+            <div>
+              <label
+                htmlFor="member-event-label"
+                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+              >
+                Event Title (optional)
+              </label>
+              <input
+                id="member-event-label"
+                type="text"
+                value={eventLabel}
+                onChange={(e) => setEventLabel(e.target.value)}
+                maxLength={100}
+                placeholder="e.g., Graduation, Memorial, Company Milestone"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
+            </div>
+          )}
+
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="member-name" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
@@ -157,7 +238,7 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={100}
-                placeholder="e.g., Maya Lin"
+                placeholder={namePlaceholder}
                 className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
               />
               {errors.name && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{errors.name}</p>}
@@ -231,7 +312,7 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
             <div className="col-span-2 sm:col-span-1">
               <div className="flex items-center justify-between mb-1">
                 <label htmlFor="member-year" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Birth Year
+                  {yearLabel}
                 </label>
                 <label className="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400 cursor-pointer">
                   <input
@@ -351,7 +432,7 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
               disabled={submitting}
               className="px-4 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50 font-medium"
             >
-              {submitting ? 'Saving...' : editingMember ? 'Save Changes' : 'Add Birthday'}
+              {submitting ? 'Saving...' : editingMember ? `Save ${typeLabel}` : `Add ${typeLabel}`}
             </button>
           </div>
         </form>

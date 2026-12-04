@@ -68,6 +68,17 @@ export const birthdayMemberInputSchema = z
       .string()
       .transform(sanitizeText)
       .pipe(z.string().min(1, 'Name is required').max(100, 'Name must be 100 characters or fewer')),
+    eventType: z.enum(['birthday', 'anniversary', 'special_day']).default('birthday'),
+    eventLabel: z
+      .string()
+      .nullable()
+      .optional()
+      .default(null)
+      .transform((val) => {
+        if (val === null || val === undefined) return null
+        const cleaned = sanitizeText(val).slice(0, 100)
+        return cleaned.length > 0 ? cleaned : null
+      }),
     birthMonth: z.number().int().min(1, 'Month must be 1–12').max(12, 'Month must be 1–12'),
     birthDay: z.number().int().min(1, 'Day must be 1–31').max(31, 'Day must be 1–31'),
     birthYear: z

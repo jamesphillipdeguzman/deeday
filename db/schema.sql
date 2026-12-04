@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS public.birthdays (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
+  event_type VARCHAR(32) NOT NULL DEFAULT 'birthday' CHECK (event_type IN ('birthday', 'anniversary', 'special_day')),
+  event_label VARCHAR(100) NULL,
   relationship TEXT NOT NULL CHECK (char_length(relationship) BETWEEN 1 AND 60),
   birthdate_enc TEXT NULL,
   birth_month INT NULL CHECK (birth_month IS NULL OR (birth_month BETWEEN 1 AND 12)),
@@ -47,7 +49,9 @@ CREATE TABLE IF NOT EXISTS public.birthdays (
 
 -- Safe upgrade for existing deployments that created birth_month/birth_day as NOT NULL
 ALTER TABLE public.birthdays
-  ADD COLUMN IF NOT EXISTS birthdate_enc TEXT NULL;
+  ADD COLUMN IF NOT EXISTS birthdate_enc TEXT NULL,
+  ADD COLUMN IF NOT EXISTS event_type VARCHAR(32) NOT NULL DEFAULT 'birthday',
+  ADD COLUMN IF NOT EXISTS event_label VARCHAR(100) NULL;
 
 ALTER TABLE public.birthdays
   ALTER COLUMN birth_month DROP NOT NULL,

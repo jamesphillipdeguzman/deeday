@@ -2,6 +2,7 @@ import type {
   BirthdayCalculation,
   BirthdayMember,
   CalendarDate,
+  EventType,
   LeapDayPolicy,
   UserPreferences,
 } from '../types/birthday'
@@ -203,6 +204,37 @@ export function calculateBirthdayInfo(
     formattedDate: formatCalendarDate(member.birthMonth, member.birthDay, member.birthYear),
     isLeapDayBirthday: member.birthMonth === 2 && member.birthDay === 29,
   }
+}
+
+export function formatOrdinal(n: number): string {
+  const abs = Math.abs(Math.trunc(n))
+  const mod100 = abs % 100
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`
+  switch (abs % 10) {
+    case 1:
+      return `${n}st`
+    case 2:
+      return `${n}nd`
+    case 3:
+      return `${n}rd`
+    default:
+      return `${n}th`
+  }
+}
+
+export function formatMilestoneText(
+  eventType: EventType,
+  turningAge: number | null,
+  isToday: boolean
+): string | null {
+  if (turningAge === null) return null
+  if (eventType === 'anniversary') {
+    return `${formatOrdinal(turningAge)} Anniversary`
+  }
+  if (eventType === 'special_day') {
+    return `${turningAge} ${turningAge === 1 ? 'yr' : 'yrs'}`
+  }
+  return isToday ? `Turning ${turningAge} today` : `Turning ${turningAge}`
 }
 
 export function getDefaultPreferences(): UserPreferences {

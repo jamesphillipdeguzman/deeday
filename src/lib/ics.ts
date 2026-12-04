@@ -1,5 +1,5 @@
 import type { BirthdayMember, UserPreferences } from '../types/birthday'
-import { calculateBirthdayInfo } from './birthday'
+import { calculateBirthdayInfo, formatMilestoneText } from './birthday'
 
 function escapeIcsText(value: string): string {
   return value
@@ -45,11 +45,18 @@ export function generateIcsContent(
   for (const member of members) {
     const info = calculateBirthdayInfo(member, prefs, now)
     const dtStart = toIcsDateStamp(info.nextOccurrence.iso)
-    const summary = `${member.name}'s Birthday`
+    const eventType = member.eventType ?? 'birthday'
+    const summary =
+      eventType === 'anniversary'
+        ? `${member.name}'s Anniversary`
+        : eventType === 'special_day'
+          ? `${member.name} — ${member.eventLabel || 'Special Day'}`
+          : `${member.name}'s Birthday`
 
     const descParts: string[] = [`Relationship: ${member.relationship}`]
-    if (info.turningAge !== null) {
-      descParts.push(`Turning ${info.turningAge}`)
+    const milestone = formatMilestoneText(eventType, info.turningAge, info.isToday)
+    if (milestone) {
+      descParts.push(milestone)
     }
     if (member.giftIdeas.length > 0) {
       descParts.push(`Gift ideas: ${member.giftIdeas.join(', ')}`)

@@ -14,8 +14,8 @@ describe('Deeday UI critical flows', () => {
 
     expect(await screen.findByText('No birthdays added yet')).toBeInTheDocument()
 
-    // Open Add Birthday modal
-    await user.click(screen.getAllByRole('button', { name: /add birthday/i })[0])
+    // Open Add Special Day modal
+    await user.click(screen.getAllByRole('button', { name: /add special day/i })[0])
 
     await user.type(screen.getByLabelText(/name \*/i), 'Clara Oswald')
     await user.type(screen.getByLabelText(/relationship \*/i), 'Friend')
@@ -183,5 +183,31 @@ describe('Deeday UI critical flows', () => {
     // Click Deeday header brand button to navigate to landing view
     await user.click(screen.getByRole('button', { name: /go to deeday landing page/i }))
     expect(screen.getByRole('button', { name: /view directory/i })).toBeInTheDocument()
+  })
+
+  it('adds an Anniversary and Special Day, formats milestones, and filters by event type', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getAllByRole('button', { name: /add special day/i })[0])
+    await user.click(screen.getByRole('button', { name: /^anniversary$/i }))
+    await user.type(screen.getByLabelText(/name \*/i), 'James & Angel')
+    await user.type(screen.getByLabelText(/relationship \*/i), 'Marriage')
+    await user.selectOptions(screen.getByLabelText(/month \*/i), '6')
+    await user.selectOptions(screen.getByLabelText(/day \*/i), '14')
+    await user.type(screen.getByLabelText(/^year$/i), '2015')
+    await user.click(screen.getByRole('button', { name: /^add anniversary$/i }))
+
+    expect(await screen.findByText('James & Angel')).toBeInTheDocument()
+    expect(screen.getByText(/^Anniversary$/)).toBeInTheDocument()
+    expect(screen.getByText(/12th Anniversary/i)).toBeInTheDocument()
+
+    // Filter by event type
+    const typeSelect = screen.getByLabelText(/filter by event type/i)
+    await user.selectOptions(typeSelect, 'birthday')
+    expect(screen.queryByText('James & Angel')).not.toBeInTheDocument()
+
+    await user.selectOptions(typeSelect, 'anniversary')
+    expect(screen.getByText('James & Angel')).toBeInTheDocument()
   })
 })

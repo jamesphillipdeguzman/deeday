@@ -50,6 +50,17 @@ export const birthdayMemberInputSchema = z
       .string()
       .transform(sanitizeText)
       .pipe(z.string().min(1, 'Name is required').max(100, 'Name must be 100 characters or fewer')),
+    eventType: z.enum(['birthday', 'anniversary', 'special_day']).default('birthday'),
+    eventLabel: z
+      .string()
+      .nullable()
+      .optional()
+      .default(null)
+      .transform((val) => {
+        if (val === null || val === undefined) return null
+        const cleaned = sanitizeText(val).slice(0, 100)
+        return cleaned.length > 0 ? cleaned : null
+      }),
     birthMonth: z.number().int().min(1, 'Month must be 1–12').max(12, 'Month must be 1–12'),
     birthDay: z.number().int().min(1, 'Day must be 1–31').max(31, 'Day must be 1–31'),
     birthYear: z
@@ -104,6 +115,8 @@ export const birthdayMemberInputSchema = z
 export const birthdayMemberSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(100),
+  eventType: z.enum(['birthday', 'anniversary', 'special_day']).default('birthday'),
+  eventLabel: z.string().max(100).nullable().default(null),
   birthMonth: z.number().int().min(1).max(12),
   birthDay: z.number().int().min(1).max(31),
   birthYear: z.number().int().min(1850).max(2100).nullable(),
@@ -163,6 +176,8 @@ export function migrateOrValidateMember(raw: unknown): BirthdayMember | null {
     if (!parsedDate) return null
     const validated = validateMemberInput({
       name: legacy.data.name,
+      eventType: 'birthday',
+      eventLabel: null,
       birthMonth: parsedDate.month,
       birthDay: parsedDate.day,
       birthYear: parsedDate.year,
