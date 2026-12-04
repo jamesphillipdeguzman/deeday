@@ -1,220 +1,918 @@
-import React, { useState, useEffect, useRef } from 'react'
-import { Calendar, Gift, Search, Trash2, UserPlus } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  Bell,
+  Calendar,
+  Cloud,
+  CloudOff,
+  Download,
+  Edit3,
+  Gift,
+  LogIn,
+  LogOut,
+  Plus,
+  Search,
+  Settings,
+  Sparkles,
+  Tag,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
+import type { User } from '@supabase/supabase-js'
+import type {
+  BirthdayCalculation,
+  BirthdayMember,
+  BirthdayMemberInput,
+  SyncStatus,
+  UserPreferences,
+} from './types/birthday'
+import { calculateBirthdayInfo, getDefaultPreferences } from './lib/birthday'
+import { downloadIcsFile, generateIcsContent } from './lib/ics'
+import { logger } from './lib/logger'
+import { dispatchBrowserNotifications, evaluateDueReminders } from './lib/reminders'
+import {
+  computeGuestMergeMembers,
+  deleteCloudMember,
+  fetchCloudMembers,
+  fetchCloudPreferences,
+  fetchCloudReminderLogs,
+  loadLocalMembers,
+  loadLocalPreferences,
+  loadLocalReminderLogs,
+  recordCloudReminderLog,
+  saveLocalMembers,
+  saveLocalPreferences,
+  saveLocalReminderLogs,
+  upsertCloudMembers,
+  upsertCloudPreferences,
+} from './lib/storage'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
+import { parseStoredMembers } from './lib/validation'
+import { AuthModal } from './components/AuthModal'
+import { MemberModal } from './components/MemberModal'
+import { SettingsModal } from './components/SettingsModal'
 
-type FamilyMember = {
+type FilterTab = 'all' | 'today' | 'month' | 'upcoming' | 'recent'
+type SortOption = 'soonest' | 'name' | 'age'
+
+interface ToastState {
   id: string
-  name: string
-  birthdate: string // ISO string: yyyy-mm-dd
-  relationship: string
+  type: 'info' | 'error' | 'success'
+  message: string
+  undoMember?: BirthdayMember
+}
+
+interface MemberWithCalc {
+  member: BirthdayMember
+  calc: BirthdayCalculation
 }
 
 function App() {
-  const [members, setMembers] = useState<FamilyMember[]>([])
-  const [name, setName] = useState('')
-  const [birthdate, setBirthdate] = useState('')
-  const [relationship, setRelationship] = useState('')
+  const [members, setMembers] = useState<BirthdayMember[]>([])
+  const [preferences, setPreferences] = useState<UserPreferences>(getDefaultPreferences)
+  const [firedReminderKeys, setFiredReminderKeys] = useState<Set<string>>(() =>
+    loadLocalReminderLogs()
+  )
+  const [loading, setLoading] = useState(true)
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('local')
+  const [user, setUser] = useState<User | null>(null)
+
   const [searchTerm, setSearchTerm] = useState('')
+  const [activeTab, setActiveTab] = useState<FilterTab>('all')
+  const [selectedTag, setSelectedTag] = useState<string>('all')
+  const [sortBy, setSortBy] = useState<SortOption>('soonest')
 
-  const isInitialMount = useRef(true)
+  const [memberModalOpen, setMemberModalOpen] = useState(false)
+  const [editingMember, setEditingMember] = useState<BirthdayMember | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [authOpen, setAuthOpen] = useState(false)
+  const [bannerDismissed, setBannerDismissed] = useState(false)
+  const [toast, setToast] = useState<ToastState | null>(null)
 
-  // Load data on mount
-  useEffect(() => {
-    const saved = localStorage.getItem('familyMembers')
-    if (saved) {
-      setMembers(JSON.parse(saved))
-    }
-  }, [])
-
-  // Save to localStorage when members change (skip first render)
-  useEffect(() => {
-    if (isInitialMount.current) {
-      isInitialMount.current = false
-      return
-    }
-    localStorage.setItem('familyMembers', JSON.stringify(members))
-  }, [members])
-
-  const addMember = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!name || !birthdate || !relationship) return
-
-    const newMember: FamilyMember = {
-      id: crypto.randomUUID(),
-      name,
-      birthdate,
-      relationship,
-    }
-
-    setMembers(prev => [...prev, newMember])
-    setName('')
-    setBirthdate('')
-    setRelationship('')
-  }
-
-  const deleteMember = (id: string) => {
-    setMembers(prev => prev.filter(member => member.id !== id))
-  }
-
-  const filteredMembers = members.filter(member =>
-    member.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    member.relationship.toLowerCase().includes(searchTerm.toLowerCase())
+  const showToast = useCallback(
+    (type: ToastState['type'], message: string, undoMember?: BirthdayMember) => {
+      setToast({ id: crypto.randomUUID(), type, message, undoMember })
+    },
+    []
   )
 
-  const getBirthdayInfo = (birthdate: string) => {
-    const today = new Date()
-    const birthdayDate = new Date(birthdate)
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(null), 5000)
+    return () => clearTimeout(timer)
+  }, [toast])
 
-    const thisYearBirthday = new Date(
-      today.getFullYear(),
-      birthdayDate.getMonth(),
-      birthdayDate.getDate()
+  // Initial local load + optional Supabase session listener
+  useEffect(() => {
+    const localResult = loadLocalMembers()
+    const localPrefs = loadLocalPreferences()
+    setMembers(localResult.members)
+    setPreferences(localPrefs)
+
+    if (localResult.corrupted) {
+      showToast('error', 'Saved local data was corrupted and has been reset safely.')
+    } else if (localResult.droppedCount > 0) {
+      showToast(
+        'info',
+        `Recovered ${localResult.members.length} birthdays (${localResult.droppedCount} invalid entries skipped).`
+      )
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      setSyncStatus('local')
+      setLoading(false)
+      return
+    }
+
+    let active = true
+
+    const syncFromCloud = async (authedUser: User) => {
+      setSyncStatus('syncing')
+      try {
+        const [cloudMembers, cloudPrefs, cloudLogs] = await Promise.all([
+          fetchCloudMembers(authedUser.id),
+          fetchCloudPreferences(authedUser.id),
+          fetchCloudReminderLogs(authedUser.id),
+        ])
+
+        if (!active) return
+
+        const currentLocal = loadLocalMembers().members
+        const toMerge = computeGuestMergeMembers(currentLocal, cloudMembers)
+        let mergedList = cloudMembers
+
+        if (toMerge.length > 0) {
+          await upsertCloudMembers(authedUser.id, toMerge)
+          mergedList = [...cloudMembers, ...toMerge]
+          showToast(
+            'success',
+            `Merged ${toMerge.length} local birthday${toMerge.length === 1 ? '' : 's'} into your account.`
+          )
+        }
+
+        setMembers(mergedList)
+        saveLocalMembers(mergedList)
+
+        if (cloudPrefs) {
+          setPreferences(cloudPrefs)
+          saveLocalPreferences(cloudPrefs)
+        } else {
+          await upsertCloudPreferences(authedUser.id, loadLocalPreferences())
+        }
+
+        if (cloudLogs.size > 0) {
+          setFiredReminderKeys((prev) => {
+            const combined = new Set([...prev, ...cloudLogs])
+            saveLocalReminderLogs(combined)
+            return combined
+          })
+        }
+
+        setSyncStatus(navigator.onLine ? 'synced' : 'offline')
+      } catch (err) {
+        logger.error('cloud_sync_failed', { err })
+        if (!active) return
+        setSyncStatus(navigator.onLine ? 'error' : 'offline')
+        showToast('error', 'Cloud sync failed. Showing locally cached birthdays.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return
+        const sessionUser = data.session?.user ?? null
+        setUser(sessionUser)
+        if (sessionUser) {
+          void syncFromCloud(sessionUser)
+        } else {
+          setSyncStatus('local')
+          setLoading(false)
+        }
+      })
+      .catch((err) => {
+        logger.error('auth_session_check_failed', { err })
+        if (active) {
+          setSyncStatus('error')
+          setLoading(false)
+        }
+      })
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextUser = session?.user ?? null
+      setUser(nextUser)
+      if (nextUser) {
+        void syncFromCloud(nextUser)
+      } else {
+        setSyncStatus('local')
+      }
+    })
+
+    return () => {
+      active = false
+      subscription.subscription.unsubscribe()
+    }
+  }, [showToast])
+
+  // Online/offline status listener
+  useEffect(() => {
+    const handleOnline = () => {
+      if (user) setSyncStatus('synced')
+    }
+    const handleOffline = () => {
+      if (user) setSyncStatus('offline')
+    }
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [user])
+
+  // Evaluate reminders & dispatch browser notifications idempotently
+  const { dueReminders, unfiredReminders } = useMemo(
+    () => evaluateDueReminders(members, preferences, firedReminderKeys),
+    [members, preferences, firedReminderKeys]
+  )
+
+  useEffect(() => {
+    if (!preferences.browserNotificationsEnabled || unfiredReminders.length === 0) return
+    const newlyFired = dispatchBrowserNotifications(unfiredReminders)
+    if (newlyFired.length === 0) return
+
+    setFiredReminderKeys((prev) => {
+      const next = new Set(prev)
+      for (const k of newlyFired) next.add(k)
+      saveLocalReminderLogs(next)
+      return next
+    })
+
+    if (user) {
+      for (const item of unfiredReminders) {
+        if (newlyFired.includes(item.idempotencyKey)) {
+          void recordCloudReminderLog(user.id, item.member.id, item.idempotencyKey).catch((err) =>
+            logger.warn('cloud_reminder_log_failed', { err })
+          )
+        }
+      }
+    }
+  }, [preferences.browserNotificationsEnabled, unfiredReminders, user])
+
+  const handleSaveMember = async (
+    input: BirthdayMemberInput,
+    existingId?: string
+  ): Promise<boolean> => {
+    const nowIso = new Date().toISOString()
+    const previousMembers = members
+
+    let savedMember: BirthdayMember
+    let nextMembers: BirthdayMember[]
+
+    if (existingId) {
+      const existing = members.find((m) => m.id === existingId)
+      if (!existing) return false
+      savedMember = { ...existing, ...input, updatedAt: nowIso }
+      nextMembers = members.map((m) => (m.id === existingId ? savedMember : m))
+    } else {
+      savedMember = {
+        id: crypto.randomUUID(),
+        ...input,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      }
+      nextMembers = [...members, savedMember]
+    }
+
+    // Optimistic update
+    setMembers(nextMembers)
+    saveLocalMembers(nextMembers)
+
+    if (user) {
+      setSyncStatus('syncing')
+      try {
+        await upsertCloudMembers(user.id, [savedMember])
+        setSyncStatus('synced')
+      } catch (err) {
+        logger.error('cloud_member_save_failed', { err })
+        // Rollback on failure
+        setMembers(previousMembers)
+        saveLocalMembers(previousMembers)
+        setSyncStatus('error')
+        showToast('error', 'Failed to save to cloud. Changes were reverted.')
+        return false
+      }
+    }
+
+    showToast('success', existingId ? 'Birthday updated.' : 'Birthday added.')
+    return true
+  }
+
+  const handleDeleteMember = async (member: BirthdayMember) => {
+    const previousMembers = members
+    const nextMembers = members.filter((m) => m.id !== member.id)
+    setMembers(nextMembers)
+    saveLocalMembers(nextMembers)
+
+    if (user) {
+      setSyncStatus('syncing')
+      try {
+        await deleteCloudMember(user.id, member.id)
+        setSyncStatus('synced')
+      } catch (err) {
+        logger.error('cloud_member_delete_failed', { err })
+        setMembers(previousMembers)
+        saveLocalMembers(previousMembers)
+        setSyncStatus('error')
+        showToast('error', 'Failed to delete from cloud. Restored entry.')
+        return
+      }
+    }
+
+    showToast('info', `Removed ${member.name}.`, member)
+  }
+
+  const handleUndoDelete = async (member: BirthdayMember) => {
+    setToast(null)
+    const nextMembers = [...members, member]
+    setMembers(nextMembers)
+    saveLocalMembers(nextMembers)
+    if (user) {
+      try {
+        await upsertCloudMembers(user.id, [member])
+      } catch (err) {
+        logger.error('undo_delete_cloud_failed', { err })
+        showToast('error', 'Could not restore to cloud.')
+      }
+    }
+  }
+
+  const handleUpdatePreferences = async (nextPrefs: UserPreferences) => {
+    setPreferences(nextPrefs)
+    saveLocalPreferences(nextPrefs)
+    if (user) {
+      try {
+        await upsertCloudPreferences(user.id, nextPrefs)
+      } catch (err) {
+        logger.warn('cloud_prefs_save_failed', { err })
+        showToast('error', 'Saved preferences locally; cloud update failed.')
+      }
+    }
+  }
+
+  const handleExportAllIcs = () => {
+    if (members.length === 0) return
+    const content = generateIcsContent(members, preferences)
+    downloadIcsFile('deeday-birthdays.ics', content)
+    showToast('success', 'Exported calendar (.ics) with reminders.')
+  }
+
+  const handleExportSingleIcs = (member: BirthdayMember) => {
+    const content = generateIcsContent([member], preferences)
+    const slug = member.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'birthday'
+    downloadIcsFile(`${slug}-birthday.ics`, content)
+  }
+
+  const handleExportJson = () => {
+    const blob = new Blob([JSON.stringify(members, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'deeday-backup.json'
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+    showToast('success', 'Downloaded JSON backup.')
+  }
+
+  const handleImportJson = async (file: File) => {
+    try {
+      const text = await file.text()
+      const parsed = parseStoredMembers(text)
+      if (parsed.corrupted) {
+        showToast('error', 'Invalid JSON backup file.')
+        return
+      }
+      const newOnes = computeGuestMergeMembers(parsed.members, members)
+      if (newOnes.length === 0) {
+        showToast('info', 'All birthdays in this file are already in your list.')
+        return
+      }
+      const nextMembers = [...members, ...newOnes]
+      setMembers(nextMembers)
+      saveLocalMembers(nextMembers)
+      if (user) {
+        await upsertCloudMembers(user.id, newOnes)
+      }
+      showToast('success', `Imported ${newOnes.length} birthday${newOnes.length === 1 ? '' : 's'}.`)
+    } catch (err) {
+      logger.error('json_import_failed', { err })
+      showToast('error', 'Failed to import JSON file.')
+    }
+  }
+
+  const handleSignOut = async () => {
+    if (!supabase) return
+    await supabase.auth.signOut()
+    setUser(null)
+    setSyncStatus('local')
+    showToast('info', 'Signed out. Switched to local storage.')
+  }
+
+  const allTags = useMemo(() => {
+    const set = new Set<string>()
+    for (const m of members) {
+      for (const t of m.tags) set.add(t)
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
+  }, [members])
+
+  const membersWithCalc = useMemo<MemberWithCalc[]>(() => {
+    return members.map((member) => ({
+      member,
+      calc: calculateBirthdayInfo(member, preferences),
+    }))
+  }, [members, preferences])
+
+  const filteredAndSorted = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase()
+    const filtered = membersWithCalc.filter(({ member, calc }) => {
+      if (activeTab === 'today' && !calc.isToday) return false
+      if (activeTab === 'month' && !calc.isThisMonth) return false
+      if (activeTab === 'upcoming' && calc.daysUntil > 30) return false
+      if (activeTab === 'recent' && !calc.isRecent) return false
+      if (selectedTag !== 'all' && !member.tags.includes(selectedTag)) return false
+
+      if (!q) return true
+      return (
+        member.name.toLowerCase().includes(q) ||
+        member.relationship.toLowerCase().includes(q) ||
+        member.notes.toLowerCase().includes(q) ||
+        member.tags.some((t) => t.toLowerCase().includes(q)) ||
+        member.giftIdeas.some((g) => g.toLowerCase().includes(q))
+      )
+    })
+
+    return filtered.sort((a, b) => {
+      if (sortBy === 'name') return a.member.name.localeCompare(b.member.name)
+      if (sortBy === 'age') {
+        const ageA = a.calc.turningAge ?? Number.MAX_SAFE_INTEGER
+        const ageB = b.calc.turningAge ?? Number.MAX_SAFE_INTEGER
+        return ageA - ageB
+      }
+      return a.calc.daysUntil - b.calc.daysUntil
+    })
+  }, [membersWithCalc, searchTerm, activeTab, selectedTag, sortBy])
+
+  const renderSyncBadge = () => {
+    if (!isSupabaseConfigured || !user) {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
+          <CloudOff className="h-3.5 w-3.5" />
+          Local only
+        </span>
+      )
+    }
+    if (syncStatus === 'syncing') {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+          <Cloud className="h-3.5 w-3.5 animate-pulse" />
+          Syncing...
+        </span>
+      )
+    }
+    if (syncStatus === 'offline') {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+          <CloudOff className="h-3.5 w-3.5" />
+          Offline
+        </span>
+      )
+    }
+    if (syncStatus === 'error') {
+      return (
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
+          <CloudOff className="h-3.5 w-3.5" />
+          Sync error
+        </span>
+      )
+    }
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+        <Cloud className="h-3.5 w-3.5" />
+        Synced
+      </span>
     )
-
-    if (
-      thisYearBirthday.getMonth() === today.getMonth() &&
-      thisYearBirthday.getDate() === today.getDate()
-    ) {
-      const age = today.getFullYear() - birthdayDate.getFullYear()
-      return { daysUntil: 0, message: `🎉 Happy Birthday! Turning ${age} today!` }
-    }
-
-    if (thisYearBirthday < today) {
-      thisYearBirthday.setFullYear(today.getFullYear() + 1)
-    }
-
-    const diffTime = thisYearBirthday.getTime() - today.getTime()
-    const daysUntil = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-    const age = thisYearBirthday.getFullYear() - birthdayDate.getFullYear()
-
-    return { daysUntil, message: `${daysUntil} day(s) away – turning ${age}` }
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-purple-50 to-pink-50">
-      <div className="container mx-auto px-4 py-8">
-        <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-purple-800 mb-2 flex items-center justify-center gap-2">
-            <Calendar className="h-8 w-8" />
-            Deeday
-          </h1>
-          <p className="text-gray-600">Never miss a special day again!</p>
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-8">
-          {/* Add Member Form */}
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <h2 className="text-xl font-semibold text-gray-800 mb-4 flex items-center gap-2">
-              <UserPlus className="h-5 w-5 text-purple-600" />
-              Add Family Member
-            </h2>
-            <form onSubmit={addMember} className="space-y-4">
-              <div>
-                <label className="block text-gray-700 mb-2">Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-4 py-2 rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  placeholder="Enter name"
-                />
-              </div>
-              <div>
-                <label className="block text-gray-700 mb-2">Birthday</label>
-                <input
-                  type="date"
-                  value={birthdate}
-                  onChange={(e) => setBirthdate(e.target.value)}
-                  className="w-full px-4 py-2 rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-              </div>
-              <div>
-                <label className="block text-gray-700 mb-2">Relationship</label>
-                <input
-                  type="text"
-                  value={relationship}
-                  onChange={(e) => setRelationship(e.target.value)}
-                  className="w-full px-4 py-2 rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                  placeholder="e.g., Sister, Brother, Mom"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full bg-purple-600 text-white py-2 px-4 rounded-md hover:bg-purple-700 transition duration-200"
-              >
-                Add Member
-              </button>
-            </form>
+    <div className="min-h-screen flex flex-col bg-gradient-to-br from-purple-50 via-white to-pink-50 text-gray-900">
+      <header className="border-b border-purple-100 bg-white/80 backdrop-blur sticky top-0 z-30">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-purple-600 text-white shadow-sm">
+              <Calendar className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-purple-900 leading-tight">Deeday</h1>
+              <p className="text-xs text-gray-500">Never miss a special day</p>
+            </div>
           </div>
 
-          {/* Birthday List */}
-          <div className="bg-white rounded-lg shadow-md p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-xl font-semibold text-gray-800 flex items-center gap-2">
-                <Gift className="h-5 w-5 text-purple-600" />
-                Birthday List
-              </h2>
-              <div className="relative">
-                <Search className="h-5 w-5 text-gray-400 absolute left-3 top-1/2 transform -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10 pr-4 py-2 rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-              </div>
-            </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {renderSyncBadge()}
 
-            <div className="space-y-4 max-h-[400px] overflow-y-auto">
-              {filteredMembers.length === 0 ? (
-                <p className="text-center text-gray-500 py-4">No birthdays added yet</p>
+            {isSupabaseConfigured &&
+              (user ? (
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign out
+                </button>
               ) : (
-                filteredMembers.map(member => {
-                  const { message } = getBirthdayInfo(member.birthdate)
+                <button
+                  type="button"
+                  onClick={() => setAuthOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 text-xs font-medium text-purple-800 hover:bg-purple-100"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  Sign in to sync
+                </button>
+              ))}
 
-                  return (
-                    <div
-                      key={member.id}
-                      className="flex items-center justify-between bg-gray-50 p-4 rounded-lg"
-                    >
-                      <div>
-                        <h3 className="font-semibold text-gray-800">{member.name}</h3>
-                        <p className="text-gray-600 text-sm">{member.relationship}</p>
-                        <p className="text-purple-600 text-sm">
-                          {new Date(member.birthdate).toLocaleDateString('en-US', {
-                            month: 'long',
-                            day: 'numeric'
-                          })}{' '}
-                          – {message}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => deleteMember(member.id)}
-                        className="text-red-500 hover:text-red-700 transition duration-200"
-                      >
-                        <Trash2 className="h-5 w-5" />
-                      </button>
-                    </div>
-                  )
-                })
-              )}
-            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Open preferences and export"
+              className="p-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingMember(null)
+                setMemberModalOpen(true)
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700 text-sm font-medium shadow-sm"
+            >
+              <Plus className="h-4 w-4" />
+              Add Birthday
+            </button>
           </div>
         </div>
-      </div>
-      <footer className="bg-cyan-900 text-white py-4 mt-12 text-center rounded-t-lg shadow-inner">
-        <p className="text-sm">
-          © {new Date().getFullYear()} Deeday. All rights reserved.
-        </p>
-        <p className="text-xs mt-1 text-purple-200">
-          Last modified: {new Date().toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-          })}
+      </header>
+
+      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-6">
+        {/* Due Reminders Banner */}
+        {!bannerDismissed && dueReminders.length > 0 && (
+          <section
+            aria-label="Upcoming birthday reminders"
+            className="bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-2xl p-4 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-3">
+              <Bell className="h-5 w-5 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-semibold text-sm">
+                  {dueReminders.length} active birthday reminder
+                  {dueReminders.length === 1 ? '' : 's'}
+                </p>
+                <p className="text-xs text-purple-100">
+                  {dueReminders
+                    .slice(0, 3)
+                    .map((r) =>
+                      r.offsetDays === 0
+                        ? `${r.member.name} (Today!)`
+                        : `${r.member.name} (in ${r.offsetDays}d)`
+                    )
+                    .join(' • ')}
+                  {dueReminders.length > 3 ? ` • +${dueReminders.length - 3} more` : ''}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleExportAllIcs}
+                className="px-3 py-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-medium"
+              >
+                Add to Calendar (.ics)
+              </button>
+              <button
+                type="button"
+                onClick={() => setBannerDismissed(true)}
+                className="px-2.5 py-1.5 rounded-lg text-xs text-purple-100 hover:text-white"
+              >
+                Dismiss
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Controls: Search, Tabs, Tag Filter & Sort */}
+        <section className="bg-white rounded-2xl shadow-sm border border-purple-100 p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                aria-label="Search birthdays"
+                placeholder="Search by name, relationship, tag, or gift idea..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+              />
+            </div>
+
+            <div className="flex gap-2">
+              {allTags.length > 0 && (
+                <select
+                  aria-label="Filter by tag"
+                  value={selectedTag}
+                  onChange={(e) => setSelectedTag(e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+                >
+                  <option value="all">All tags</option>
+                  {allTags.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                aria-label="Sort birthdays"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+              >
+                <option value="soonest">Sort: Soonest</option>
+                <option value="name">Sort: Name (A–Z)</option>
+                <option value="age">Sort: Turning Age</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Birthday filters">
+            {(
+              [
+                { id: 'all', label: `All (${members.length})` },
+                { id: 'today', label: 'Today' },
+                { id: 'month', label: 'This Month' },
+                { id: 'upcoming', label: 'Next 30 Days' },
+                { id: 'recent', label: 'Recent (7d)' },
+              ] as { id: FilterTab; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
+                  activeTab === tab.id
+                    ? 'bg-purple-600 text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Birthday List */}
+        {loading ? (
+          <div className="grid sm:grid-cols-2 gap-4" aria-busy="true">
+            {[1, 2, 3, 4].map((n) => (
+              <div
+                key={n}
+                className="h-32 rounded-2xl bg-white border border-purple-100 p-4 animate-pulse"
+              />
+            ))}
+          </div>
+        ) : members.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-dashed border-purple-200 p-10 text-center space-y-3">
+            <Gift className="h-10 w-10 text-purple-400 mx-auto" />
+            <h2 className="text-lg font-semibold text-gray-900">No birthdays added yet</h2>
+            <p className="text-sm text-gray-600 max-w-md mx-auto">
+              Add your family and friends to get accurate countdowns, leap-day handling, gift ideas,
+              and calendar reminders.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingMember(null)
+                setMemberModalOpen(true)
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700 text-sm font-medium"
+            >
+              <Plus className="h-4 w-4" />
+              Add your first birthday
+            </button>
+          </div>
+        ) : filteredAndSorted.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center space-y-2">
+            <p className="text-sm font-medium text-gray-800">No birthdays match your filters</p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchTerm('')
+                setActiveTab('all')
+                setSelectedTag('all')
+              }}
+              className="text-xs font-medium text-purple-700 hover:underline"
+            >
+              Clear filters
+            </button>
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 gap-4">
+            {filteredAndSorted.map(({ member, calc }) => (
+              <article
+                key={member.id}
+                className={`bg-white rounded-2xl border p-4 shadow-sm flex flex-col justify-between gap-3 transition ${
+                  calc.isToday ? 'border-pink-400 ring-2 ring-pink-200' : 'border-purple-100'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 className="font-bold text-gray-900 text-base flex items-center gap-1.5">
+                        {member.name}
+                        {calc.isLeapDayBirthday && (
+                          <span
+                            title="Leap-day birthday (Feb 29)"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800"
+                          >
+                            Leap Day
+                          </span>
+                        )}
+                      </h2>
+                      <p className="text-xs text-gray-600">{member.relationship}</p>
+                    </div>
+
+                    <span
+                      className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                        calc.isToday
+                          ? 'bg-pink-600 text-white'
+                          : calc.daysUntil <= 7
+                            ? 'bg-purple-100 text-purple-800'
+                            : 'bg-gray-100 text-gray-700'
+                      }`}
+                    >
+                      {calc.isToday
+                        ? 'Today!'
+                        : calc.daysUntil === 1
+                          ? 'Tomorrow'
+                          : `${calc.daysUntil} days`}
+                    </span>
+                  </div>
+
+                  <p className="text-sm text-purple-800 font-medium flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-purple-500" />
+                    <span>{calc.formattedDate}</span>
+                    {calc.turningAge !== null && (
+                      <span className="text-gray-600 font-normal">
+                        • {calc.isToday ? `Turning ${calc.turningAge} today` : `Turning ${calc.turningAge}`}
+                      </span>
+                    )}
+                  </p>
+
+                  {calc.isRecent && (
+                    <p className="text-xs text-amber-700">
+                      Celebrated {calc.daysSinceLast} day{calc.daysSinceLast === 1 ? '' : 's'} ago
+                    </p>
+                  )}
+
+                  {member.tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {member.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[11px]"
+                        >
+                          <Tag className="h-2.5 w-2.5" />
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {member.giftIdeas.length > 0 && (
+                    <p className="text-xs text-gray-600">
+                      <span className="font-medium text-gray-700">Gifts:</span>{' '}
+                      {member.giftIdeas.join(', ')}
+                    </p>
+                  )}
+
+                  {member.notes && (
+                    <p className="text-xs text-gray-500 line-clamp-2">{member.notes}</p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => handleExportSingleIcs(member)}
+                    aria-label={`Export ${member.name}'s birthday to calendar`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-gray-600 hover:bg-gray-100"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    .ics
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingMember(member)
+                      setMemberModalOpen(true)
+                    }}
+                    aria-label={`Edit ${member.name}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-purple-700 hover:bg-purple-50"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteMember(member)}
+                    aria-label={`Delete ${member.name}`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-red-600 hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </main>
+
+      <footer className="bg-cyan-900 text-white py-4 mt-12 text-center">
+        <p className="text-sm">© {new Date().getFullYear()} Deeday. All rights reserved.</p>
+        <p className="text-xs mt-1 text-cyan-200">
+          Timezone: {preferences.timezone} • Leap-day rule:{' '}
+          {preferences.leapDayPolicy === 'feb28' ? 'Feb 28' : 'Mar 1'}
         </p>
       </footer>
 
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-4 right-4 z-50 max-w-sm rounded-xl shadow-lg px-4 py-3 text-sm font-medium flex items-center gap-3 ${
+            toast.type === 'error'
+              ? 'bg-red-600 text-white'
+              : toast.type === 'success'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-gray-900 text-white'
+          }`}
+        >
+          <span>{toast.message}</span>
+          {toast.undoMember && (
+            <button
+              type="button"
+              onClick={() => void handleUndoDelete(toast.undoMember!)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/20 hover:bg-white/30 text-xs"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+              Undo
+            </button>
+          )}
+        </div>
+      )}
+
+      <MemberModal
+        isOpen={memberModalOpen}
+        editingMember={editingMember}
+        onClose={() => setMemberModalOpen(false)}
+        onSave={handleSaveMember}
+      />
+
+      <SettingsModal
+        isOpen={settingsOpen}
+        preferences={preferences}
+        memberCount={members.length}
+        onClose={() => setSettingsOpen(false)}
+        onUpdatePreferences={(next) => void handleUpdatePreferences(next)}
+        onExportAllIcs={handleExportAllIcs}
+        onExportJson={handleExportJson}
+        onImportJson={(file) => void handleImportJson(file)}
+      />
+
+      <AuthModal
+        isOpen={authOpen}
+        onClose={() => setAuthOpen(false)}
+        onSuccessMessage={(msg) => showToast('success', msg)}
+      />
     </div>
   )
 }
