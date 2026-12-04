@@ -1,7 +1,6 @@
 import type { BirthdayMember, UserPreferences } from '../types/birthday'
-import { formatIsoDate, getDefaultPreferences } from './birthday'
+import { getDefaultPreferences } from './birthday'
 import { logger } from './logger'
-import { supabase } from './supabase'
 import {
   migrateOrValidateMember,
   parseStoredMembers,
@@ -13,6 +12,11 @@ const MEMBERS_KEY = 'deeday:members:v2'
 const LEGACY_MEMBERS_KEY = 'familyMembers'
 const PREFS_KEY = 'deeday:preferences:v1'
 const REMINDER_LOG_KEY = 'deeday:reminder_logs:v1'
+
+export interface AuthUser {
+  id: string
+  email: string
+}
 
 export interface LocalLoadResult {
   members: BirthdayMember[]
@@ -88,7 +92,6 @@ export function loadLocalReminderLogs(): Set<string> {
 
 export function saveLocalReminderLogs(keys: Set<string>): void {
   try {
-    // Keep most recent 500 keys to prevent unbounded localStorage growth
     const trimmed = Array.from(keys).slice(-500)
     localStorage.setItem(REMINDER_LOG_KEY, JSON.stringify(trimmed))
   } catch (err) {
@@ -110,163 +113,109 @@ export function computeGuestMergeMembers(
   return localMembers.filter((local) => !existingKeys.has(memberDedupeKey(local)))
 }
 
-interface CloudMemberRow {
-  id: string
-  user_id: string
-  name: string
-  birthdate: string | null
-  birth_month: number
-  birth_day: number
-  birth_year: number | null
-  relationship: string
-  tags: string[] | null
-  notes: string | null
-  gift_ideas: string[] | null
-  created_at: string
-  updated_at: string
-}
-
-function rowToMember(row: CloudMemberRow): BirthdayMember | null {
-  return migrateOrValidateMember({
-    id: row.id,
-    name: row.name,
-    birthMonth: row.birth_month,
-    birthDay: row.birth_day,
-    birthYear: row.birth_year,
-    relationship: row.relationship,
-    tags: row.tags ?? [],
-    notes: row.notes ?? '',
-    giftIdeas: row.gift_ideas ?? [],
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
+    },
+    ...init,
   })
+
+  const data = (await res.json().catch(() => ({}))) as { error?: string } & T
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`)
+  }
+  return data
 }
 
-function memberToRow(member: BirthdayMember, userId: string) {
-  return {
-    id: member.id,
-    user_id: userId,
-    name: member.name,
-    birthdate:
-      member.birthYear !== null
-        ? formatIsoDate(member.birthYear, member.birthMonth, member.birthDay)
-        : null,
-    birth_month: member.birthMonth,
-    birth_day: member.birthDay,
-    birth_year: member.birthYear,
-    relationship: member.relationship,
-    tags: member.tags,
-    notes: member.notes,
-    gift_ideas: member.giftIdeas,
-    created_at: member.createdAt,
-    updated_at: member.updatedAt,
+export async function fetchSessionUser(): Promise<AuthUser | null> {
+  try {
+    const res = await fetch('/api/auth', { credentials: 'include' })
+    if (!res.ok) return null
+    const data = (await res.json().catch(() => null)) as { user?: AuthUser } | null
+    return data?.user ?? null
+  } catch {
+    return null
   }
 }
 
-export async function fetchCloudMembers(userId: string): Promise<BirthdayMember[]> {
-  if (!supabase) throw new Error('Supabase is not configured')
-  const { data, error } = await supabase
-    .from('family_members')
-    .select(
-      'id, user_id, name, birthdate, birth_month, birth_day, birth_year, relationship, tags, notes, gift_ideas, created_at, updated_at'
-    )
-    .eq('user_id', userId)
-    .order('created_at', { ascending: true })
+export async function signInWithEmail(email: string, password: string): Promise<AuthUser> {
+  const data = await apiJson<{ user: AuthUser }>('/api/auth', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'login', email, password }),
+  })
+  return data.user
+}
 
-  if (error) throw error
+export async function registerWithEmail(email: string, password: string): Promise<AuthUser> {
+  const data = await apiJson<{ user: AuthUser }>('/api/auth', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'register', email, password }),
+  })
+  return data.user
+}
+
+export async function signOutSession(): Promise<void> {
+  await apiJson('/api/auth', {
+    method: 'POST',
+    body: JSON.stringify({ action: 'logout' }),
+  })
+}
+
+export async function fetchCloudMembers(): Promise<BirthdayMember[]> {
+  const data = await apiJson<{ members: unknown[] }>('/api/birthdays')
   const members: BirthdayMember[] = []
-  for (const row of (data ?? []) as CloudMemberRow[]) {
-    const valid = rowToMember(row)
+  for (const item of data.members ?? []) {
+    const valid = migrateOrValidateMember(item)
     if (valid) members.push(valid)
   }
   return members
 }
 
-export async function upsertCloudMembers(
-  userId: string,
-  members: BirthdayMember[]
-): Promise<void> {
-  if (!supabase) throw new Error('Supabase is not configured')
-  if (members.length === 0) return
-  const rows = members.map((m) => memberToRow(m, userId))
-  const { error } = await supabase.from('family_members').upsert(rows, { onConflict: 'id' })
-  if (error) throw error
+export async function upsertCloudMembers(members: BirthdayMember[]): Promise<BirthdayMember[]> {
+  if (members.length === 0) return []
+  const data = await apiJson<{ members: BirthdayMember[] }>('/api/birthdays', {
+    method: 'POST',
+    body: JSON.stringify({ members }),
+  })
+  return data.members ?? members
 }
 
-export async function deleteCloudMember(userId: string, memberId: string): Promise<void> {
-  if (!supabase) throw new Error('Supabase is not configured')
-  const { error } = await supabase
-    .from('family_members')
-    .delete()
-    .eq('id', memberId)
-    .eq('user_id', userId)
-  if (error) throw error
+export async function updateCloudMember(member: BirthdayMember): Promise<BirthdayMember> {
+  const data = await apiJson<{ member: BirthdayMember }>('/api/birthdays', {
+    method: 'PUT',
+    body: JSON.stringify(member),
+  })
+  return data.member
 }
 
-export async function fetchCloudPreferences(userId: string): Promise<UserPreferences | null> {
-  if (!supabase) return null
-  const { data, error } = await supabase
-    .from('user_preferences')
-    .select('timezone, leap_day_policy, reminder_offsets, browser_notifications_enabled')
-    .eq('user_id', userId)
-    .maybeSingle()
+export async function deleteCloudMember(memberId: string): Promise<void> {
+  await apiJson(`/api/birthdays?id=${encodeURIComponent(memberId)}`, {
+    method: 'DELETE',
+  })
+}
 
-  if (error) throw error
-  if (!data) return null
-
+export async function fetchCloudPreferences(): Promise<UserPreferences | null> {
+  const data = await apiJson<{ preferences: Partial<UserPreferences> | null }>('/api/preferences')
+  if (!data.preferences) return null
+  const currentLocal = loadLocalPreferences()
   const parsed = userPreferencesSchema.safeParse({
-    timezone: data.timezone,
-    leapDayPolicy: data.leap_day_policy,
-    reminderOffsets: data.reminder_offsets,
-    browserNotificationsEnabled: data.browser_notifications_enabled,
+    ...currentLocal,
+    ...data.preferences,
   })
   return parsed.success ? parsed.data : null
 }
 
-export async function upsertCloudPreferences(
-  userId: string,
-  prefs: UserPreferences
-): Promise<void> {
-  if (!supabase) return
-  const { error } = await supabase.from('user_preferences').upsert(
-    {
-      user_id: userId,
+export async function upsertCloudPreferences(prefs: UserPreferences): Promise<void> {
+  await apiJson('/api/preferences', {
+    method: 'PUT',
+    body: JSON.stringify({
       timezone: prefs.timezone,
-      leap_day_policy: prefs.leapDayPolicy,
-      reminder_offsets: prefs.reminderOffsets,
-      browser_notifications_enabled: prefs.browserNotificationsEnabled,
-    },
-    { onConflict: 'user_id' }
-  )
-  if (error) throw error
-}
-
-export async function fetchCloudReminderLogs(userId: string): Promise<Set<string>> {
-  if (!supabase) return new Set()
-  const { data, error } = await supabase
-    .from('reminder_logs')
-    .select('idempotency_key')
-    .eq('user_id', userId)
-    .order('sent_at', { ascending: false })
-    .limit(500)
-
-  if (error) throw error
-  return new Set((data ?? []).map((r: { idempotency_key: string }) => r.idempotency_key))
-}
-
-export async function recordCloudReminderLog(
-  userId: string,
-  memberId: string,
-  idempotencyKey: string
-): Promise<void> {
-  if (!supabase) return
-  const { error } = await supabase.from('reminder_logs').upsert(
-    {
-      user_id: userId,
-      member_id: memberId,
-      idempotency_key: idempotencyKey,
-    },
-    { onConflict: 'user_id,idempotency_key', ignoreDuplicates: true }
-  )
-  if (error) throw error
+      leapDayPolicy: prefs.leapDayPolicy,
+      reminderOffsets: prefs.reminderOffsets,
+      browserNotificationsEnabled: prefs.browserNotificationsEnabled,
+    }),
+  })
 }

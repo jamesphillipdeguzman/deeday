@@ -1,6 +1,6 @@
 # 🎉 Deeday — Family & Friends Birthday Tracker
 
-Deeday is a production-grade React + TypeScript birthday tracker that works **offline-first** with `localStorage` and optionally syncs across devices with **Supabase** (Auth + Postgres + Row-Level Security).
+Deeday is a production-grade React + TypeScript birthday tracker that works **offline-first** with `localStorage` and optionally syncs across devices using **Neon PostgreSQL** and **Vercel Serverless Functions**.
 
 ## ✨ Features
 
@@ -11,13 +11,13 @@ Deeday is a production-grade React + TypeScript birthday tracker that works **of
   - In-app due/upcoming reminder banner + optional Browser Notifications with idempotency tracking.
   - One-click **`.ics` calendar export** (single or all birthdays) with recurring `RRULE:FREQ=YEARLY` and native `VALARM` triggers.
 - **Rich Workflows**: Search by name/relationship/tags/gift ideas, filter (`All`, `Today`, `This Month`, `Next 30 Days`, `Recent`), sort, track gift ideas & notes, and export/import JSON backups.
-- **Guest-to-Cloud Merge**: Start immediately in local-only mode; if you sign into Supabase later, local birthdays automatically merge into your cloud account without duplicates.
+- **Zero-Friction Guest-to-Cloud Merge**: Start immediately in local-only mode; when you sign in or register, local birthdays automatically merge into your Neon PostgreSQL account without duplicates.
 
 ## 🚀 Tech Stack
 
 - **Frontend**: React 18, TypeScript (strict), Vite, Tailwind CSS, Lucide Icons
-- **Validation**: Zod
-- **Cloud Sync (Optional)**: Supabase (`@supabase/supabase-js`) with Postgres RLS
+- **Validation**: Zod (shared across client & serverless API)
+- **Backend & Database**: Vercel Serverless Functions (`api/`) + Neon PostgreSQL (`@neondatabase/serverless`), `HttpOnly` JWT session cookies (`jose` + `bcryptjs`)
 - **Testing & CI**: Vitest, React Testing Library, ESLint, GitHub Actions
 
 ## 🛠️ Local Setup
@@ -30,9 +30,29 @@ cd deeday
 # Install dependencies
 npm install
 
-# Start the dev server
+# Run frontend only (local-only mode)
 npm run dev
 ```
+
+### Full-Stack Local Development (`vercel dev`)
+
+To run both the Vite frontend and Vercel Serverless Functions (`/api/*`) locally against Neon:
+
+1. **Create a Neon PostgreSQL database**:
+   - Sign in to [Neon](https://neon.tech/) and create a new project (e.g., **Singapore `ap-southeast-1`** region).
+   - Open the **Neon SQL Editor** and run [`db/schema.sql`](db/schema.sql) to create `users`, `birthdays`, `user_preferences`, indexes, and `updated_at` triggers.
+   - Copy your pooled/direct connection string (`DATABASE_URL`).
+2. **Configure local environment variables**:
+   - Copy `.env.example` to `.env.local` (or `.env`):
+     ```env
+     DATABASE_URL=postgresql://user:password@ep-example.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
+     JWT_SECRET=replace-with-a-long-random-secret-at-least-32-chars
+     ```
+3. **Start Vercel dev server**:
+   ```bash
+   npx vercel dev
+   ```
+   (`vite.config.ts` also proxies `/api` to `http://localhost:3000` if you run `npm run dev` alongside `vercel dev`.)
 
 ### Scripts
 
@@ -44,31 +64,21 @@ npm run dev
 | `npm test` | Run Vitest unit & UI tests |
 | `npm run build` | Build production bundle into `dist/` |
 
-## 🔐 Environment Variables & Supabase Setup (Optional)
-
-Without environment variables, Deeday runs in **local-only mode**. To enable authentication and multi-device cloud sync:
-
-1. Copy `.env.example` to `.env`:
-   ```env
-   VITE_SUPABASE_URL=https://your-project.supabase.co
-   VITE_SUPABASE_ANON_KEY=your-anon-key
-   ```
-2. Apply the SQL migrations in `supabase/migrations/` in order:
-   - `20250412095535_hidden_queen.sql` (initial `family_members` table + RLS)
-   - `20261204000000_production_upgrade.sql` (backfills `birth_month`/`birth_day`/`birth_year`, adds `CHECK` constraints, `user_preferences`, and `reminder_logs` with RLS)
-
 ## 🏗️ Architecture Overview
 
+- `api/auth.ts` — `GET` / `POST /api/auth` (`register`, `login`, `logout`, `me`) using `bcryptjs` and `HttpOnly; SameSite=Lax` signed JWT cookies.
+- `api/birthdays.ts` — `GET`, `POST`, `PUT`, `DELETE /api/birthdays` strictly scoped by authenticated `user_id` with parameterized Neon SQL queries.
+- `api/preferences.ts` — `GET`, `PUT /api/preferences` for timezone, leap-day policy, and reminder offsets.
 - `src/lib/birthday.ts` — Pure Gregorian calendar & timezone math (`Intl.DateTimeFormat`, UTC epoch-day diffs, leap-day policy).
-- `src/lib/validation.ts` — Zod schemas, input sanitization, and legacy `localStorage` migration (`familyMembers` → `deeday:members:v2`).
-- `src/lib/storage.ts` — Local persistence, guest-to-cloud deduplication merge, and Supabase CRUD.
-- `src/lib/ics.ts` — RFC 5545 `.ics` generator with `VALARM` reminders.
-- `src/lib/reminders.ts` — Idempotent reminder evaluation and Browser Notification wrapper.
-- `src/lib/logger.ts` — Structured logger with automatic PII redaction.
+- `src/lib/validation.ts` — Shared Zod schemas, input sanitization, and legacy `localStorage` migration.
+- `src/lib/storage.ts` — Offline-first `localStorage` persistence, guest-to-cloud deduplication merge, and `/api/*` sync client.
+- `src/lib/ics.ts` & `src/lib/reminders.ts` — RFC 5545 `.ics` export with `VALARM` triggers and idempotent reminder evaluation.
 
-## 🌐 Deployment (Netlify)
+## ▲ Deployment (Vercel)
 
-1. Connect the repository to Netlify.
-2. Build command: `npm run build`
-3. Publish directory: `dist`
-4. (Optional) Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Netlify Site Environment Variables.
+1. Import the repository in the **Vercel Dashboard**.
+2. Framework Preset: **Vite** (`Build Command`: `npm run build`, `Output Directory`: `dist`).
+3. Add **Environment Variables** in **Project Settings → Environment Variables** (never prefix these with `VITE_`):
+   - `DATABASE_URL` — your Neon PostgreSQL connection string
+   - `JWT_SECRET` — a 32+ character random secret for signing session cookies
+4. Deploy — `vercel.json` routes `/api/*` to `api/*.ts` serverless functions and rewrites all other paths to `/index.html`.

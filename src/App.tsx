@@ -17,7 +17,6 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react'
-import type { User } from '@supabase/supabase-js'
 import type {
   BirthdayCalculation,
   BirthdayMember,
@@ -34,18 +33,19 @@ import {
   deleteCloudMember,
   fetchCloudMembers,
   fetchCloudPreferences,
-  fetchCloudReminderLogs,
+  fetchSessionUser,
   loadLocalMembers,
   loadLocalPreferences,
   loadLocalReminderLogs,
-  recordCloudReminderLog,
   saveLocalMembers,
   saveLocalPreferences,
   saveLocalReminderLogs,
+  signOutSession,
+  updateCloudMember,
   upsertCloudMembers,
   upsertCloudPreferences,
+  type AuthUser,
 } from './lib/storage'
-import { isSupabaseConfigured, supabase } from './lib/supabase'
 import { parseStoredMembers } from './lib/validation'
 import { AuthModal } from './components/AuthModal'
 import { MemberModal } from './components/MemberModal'
@@ -74,7 +74,7 @@ function App() {
   )
   const [loading, setLoading] = useState(true)
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('local')
-  const [user, setUser] = useState<User | null>(null)
+  const [user, setUser] = useState<AuthUser | null>(null)
 
   const [searchTerm, setSearchTerm] = useState('')
   const [activeTab, setActiveTab] = useState<FilterTab>('all')
@@ -101,7 +101,46 @@ function App() {
     return () => clearTimeout(timer)
   }, [toast])
 
-  // Initial local load + optional Supabase session listener
+  const syncFromCloud = useCallback(async () => {
+    setSyncStatus('syncing')
+    try {
+      const [cloudMembers, cloudPrefs] = await Promise.all([
+        fetchCloudMembers(),
+        fetchCloudPreferences(),
+      ])
+
+      const currentLocal = loadLocalMembers().members
+      const toMerge = computeGuestMergeMembers(currentLocal, cloudMembers)
+      let mergedList = cloudMembers
+
+      if (toMerge.length > 0) {
+        const inserted = await upsertCloudMembers(toMerge)
+        mergedList = [...cloudMembers, ...inserted]
+        showToast(
+          'success',
+          `Merged ${inserted.length} local birthday${inserted.length === 1 ? '' : 's'} into your account.`
+        )
+      }
+
+      setMembers(mergedList)
+      saveLocalMembers(mergedList)
+
+      if (cloudPrefs) {
+        setPreferences(cloudPrefs)
+        saveLocalPreferences(cloudPrefs)
+      } else {
+        await upsertCloudPreferences(loadLocalPreferences())
+      }
+
+      setSyncStatus(navigator.onLine ? 'synced' : 'offline')
+    } catch (err) {
+      logger.error('cloud_sync_failed', { err })
+      setSyncStatus(navigator.onLine ? 'error' : 'offline')
+      showToast('error', 'Cloud sync failed. Showing locally cached birthdays.')
+    }
+  }, [showToast])
+
+  // Initial local load + session check
   useEffect(() => {
     const localResult = loadLocalMembers()
     const localPrefs = loadLocalPreferences()
@@ -117,103 +156,25 @@ function App() {
       )
     }
 
-    if (!isSupabaseConfigured || !supabase) {
-      setSyncStatus('local')
-      setLoading(false)
-      return
-    }
-
     let active = true
-
-    const syncFromCloud = async (authedUser: User) => {
-      setSyncStatus('syncing')
-      try {
-        const [cloudMembers, cloudPrefs, cloudLogs] = await Promise.all([
-          fetchCloudMembers(authedUser.id),
-          fetchCloudPreferences(authedUser.id),
-          fetchCloudReminderLogs(authedUser.id),
-        ])
-
+    fetchSessionUser()
+      .then(async (sessionUser) => {
         if (!active) return
-
-        const currentLocal = loadLocalMembers().members
-        const toMerge = computeGuestMergeMembers(currentLocal, cloudMembers)
-        let mergedList = cloudMembers
-
-        if (toMerge.length > 0) {
-          await upsertCloudMembers(authedUser.id, toMerge)
-          mergedList = [...cloudMembers, ...toMerge]
-          showToast(
-            'success',
-            `Merged ${toMerge.length} local birthday${toMerge.length === 1 ? '' : 's'} into your account.`
-          )
-        }
-
-        setMembers(mergedList)
-        saveLocalMembers(mergedList)
-
-        if (cloudPrefs) {
-          setPreferences(cloudPrefs)
-          saveLocalPreferences(cloudPrefs)
-        } else {
-          await upsertCloudPreferences(authedUser.id, loadLocalPreferences())
-        }
-
-        if (cloudLogs.size > 0) {
-          setFiredReminderKeys((prev) => {
-            const combined = new Set([...prev, ...cloudLogs])
-            saveLocalReminderLogs(combined)
-            return combined
-          })
-        }
-
-        setSyncStatus(navigator.onLine ? 'synced' : 'offline')
-      } catch (err) {
-        logger.error('cloud_sync_failed', { err })
-        if (!active) return
-        setSyncStatus(navigator.onLine ? 'error' : 'offline')
-        showToast('error', 'Cloud sync failed. Showing locally cached birthdays.')
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    supabase.auth
-      .getSession()
-      .then(({ data }) => {
-        if (!active) return
-        const sessionUser = data.session?.user ?? null
         setUser(sessionUser)
         if (sessionUser) {
-          void syncFromCloud(sessionUser)
+          await syncFromCloud()
         } else {
           setSyncStatus('local')
-          setLoading(false)
         }
       })
-      .catch((err) => {
-        logger.error('auth_session_check_failed', { err })
-        if (active) {
-          setSyncStatus('error')
-          setLoading(false)
-        }
+      .finally(() => {
+        if (active) setLoading(false)
       })
-
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      const nextUser = session?.user ?? null
-      setUser(nextUser)
-      if (nextUser) {
-        void syncFromCloud(nextUser)
-      } else {
-        setSyncStatus('local')
-      }
-    })
 
     return () => {
       active = false
-      subscription.subscription.unsubscribe()
     }
-  }, [showToast])
+  }, [showToast, syncFromCloud])
 
   // Online/offline status listener
   useEffect(() => {
@@ -248,17 +209,7 @@ function App() {
       saveLocalReminderLogs(next)
       return next
     })
-
-    if (user) {
-      for (const item of unfiredReminders) {
-        if (newlyFired.includes(item.idempotencyKey)) {
-          void recordCloudReminderLog(user.id, item.member.id, item.idempotencyKey).catch((err) =>
-            logger.warn('cloud_reminder_log_failed', { err })
-          )
-        }
-      }
-    }
-  }, [preferences.browserNotificationsEnabled, unfiredReminders, user])
+  }, [preferences.browserNotificationsEnabled, unfiredReminders])
 
   const handleSaveMember = async (
     input: BirthdayMemberInput,
@@ -292,11 +243,14 @@ function App() {
     if (user) {
       setSyncStatus('syncing')
       try {
-        await upsertCloudMembers(user.id, [savedMember])
+        if (existingId) {
+          await updateCloudMember(savedMember)
+        } else {
+          await upsertCloudMembers([savedMember])
+        }
         setSyncStatus('synced')
       } catch (err) {
         logger.error('cloud_member_save_failed', { err })
-        // Rollback on failure
         setMembers(previousMembers)
         saveLocalMembers(previousMembers)
         setSyncStatus('error')
@@ -318,7 +272,7 @@ function App() {
     if (user) {
       setSyncStatus('syncing')
       try {
-        await deleteCloudMember(user.id, member.id)
+        await deleteCloudMember(member.id)
         setSyncStatus('synced')
       } catch (err) {
         logger.error('cloud_member_delete_failed', { err })
@@ -340,7 +294,7 @@ function App() {
     saveLocalMembers(nextMembers)
     if (user) {
       try {
-        await upsertCloudMembers(user.id, [member])
+        await upsertCloudMembers([member])
       } catch (err) {
         logger.error('undo_delete_cloud_failed', { err })
         showToast('error', 'Could not restore to cloud.')
@@ -353,7 +307,7 @@ function App() {
     saveLocalPreferences(nextPrefs)
     if (user) {
       try {
-        await upsertCloudPreferences(user.id, nextPrefs)
+        await upsertCloudPreferences(nextPrefs)
       } catch (err) {
         logger.warn('cloud_prefs_save_failed', { err })
         showToast('error', 'Saved preferences locally; cloud update failed.')
@@ -404,7 +358,7 @@ function App() {
       setMembers(nextMembers)
       saveLocalMembers(nextMembers)
       if (user) {
-        await upsertCloudMembers(user.id, newOnes)
+        await upsertCloudMembers(newOnes)
       }
       showToast('success', `Imported ${newOnes.length} birthday${newOnes.length === 1 ? '' : 's'}.`)
     } catch (err) {
@@ -413,9 +367,18 @@ function App() {
     }
   }
 
+  const handleAuthenticated = async (authedUser: AuthUser) => {
+    setUser(authedUser)
+    showToast('success', 'Signed in! Syncing your birthdays...')
+    await syncFromCloud()
+  }
+
   const handleSignOut = async () => {
-    if (!supabase) return
-    await supabase.auth.signOut()
+    try {
+      await signOutSession()
+    } catch (err) {
+      logger.warn('sign_out_failed', { err })
+    }
     setUser(null)
     setSyncStatus('local')
     showToast('info', 'Signed out. Switched to local storage.')
@@ -467,7 +430,7 @@ function App() {
   }, [membersWithCalc, searchTerm, activeTab, selectedTag, sortBy])
 
   const renderSyncBadge = () => {
-    if (!isSupabaseConfigured || !user) {
+    if (!user) {
       return (
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
           <CloudOff className="h-3.5 w-3.5" />
@@ -524,26 +487,25 @@ function App() {
           <div className="flex items-center gap-2 flex-wrap">
             {renderSyncBadge()}
 
-            {isSupabaseConfigured &&
-              (user ? (
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  Sign out
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setAuthOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 text-xs font-medium text-purple-800 hover:bg-purple-100"
-                >
-                  <LogIn className="h-3.5 w-3.5" />
-                  Sign in to sync
-                </button>
-              ))}
+            {user ? (
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 text-xs font-medium text-purple-800 hover:bg-purple-100"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign in to sync
+              </button>
+            )}
 
             <button
               type="button"
@@ -570,7 +532,6 @@ function App() {
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-6">
-        {/* Due Reminders Banner */}
         {!bannerDismissed && dueReminders.length > 0 && (
           <section
             aria-label="Upcoming birthday reminders"
@@ -615,7 +576,6 @@ function App() {
           </section>
         )}
 
-        {/* Controls: Search, Tabs, Tag Filter & Sort */}
         <section className="bg-white rounded-2xl shadow-sm border border-purple-100 p-4 space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
@@ -688,7 +648,6 @@ function App() {
           </div>
         </section>
 
-        {/* Birthday List */}
         {loading ? (
           <div className="grid sm:grid-cols-2 gap-4" aria-busy="true">
             {[1, 2, 3, 4].map((n) => (
@@ -911,7 +870,7 @@ function App() {
       <AuthModal
         isOpen={authOpen}
         onClose={() => setAuthOpen(false)}
-        onSuccessMessage={(msg) => showToast('success', msg)}
+        onAuthenticated={(authedUser) => void handleAuthenticated(authedUser)}
       />
     </div>
   )
