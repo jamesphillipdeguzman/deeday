@@ -523,6 +523,72 @@ function App() {
       </header>
 
       <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-6">
+        {(!user || members.length === 0) && (
+          <section
+            aria-label="Welcome to Deeday"
+            className="relative overflow-hidden rounded-3xl border border-purple-100 bg-white/90 backdrop-blur-sm shadow-sm p-6 sm:p-8"
+          >
+            {/* Subtle ambient blurred backdrop */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute inset-0 overflow-hidden z-0"
+            >
+              <img
+                src="/images/hero-image.webp"
+                alt=""
+                className="w-full h-full object-cover opacity-[0.14] dark:opacity-[0.10] blur-2xl scale-105 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_80%)]"
+              />
+            </div>
+
+            <div className="relative z-10 grid md:grid-cols-12 items-center gap-6">
+              <div className="md:col-span-7 space-y-3">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Private &amp; Timezone-Safe
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">
+                  Celebrate every milestone, right on time.
+                </h2>
+                <p className="text-sm text-gray-700 max-w-xl">
+                  Keep track of family and friends&apos; birthdays with leap-day rules, gift
+                  ideas, calendar exports, and encrypted cloud sync.
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingMember(null)
+                      setMemberModalOpen(true)
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700 text-sm font-medium shadow-sm"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add Birthday
+                  </button>
+                  {!user && (
+                    <button
+                      type="button"
+                      onClick={() => setAuthOpen(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-purple-200 bg-white/90 text-purple-800 hover:bg-purple-50 text-sm font-medium"
+                    >
+                      <LogIn className="h-4 w-4" />
+                      Sign in to sync
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="md:col-span-5">
+                <img
+                  src="/images/hero-image.webp"
+                  alt="Deeday keepsake calendar and family celebration"
+                  className="w-full h-44 sm:h-52 md:h-56 object-cover rounded-2xl shadow-lg border border-white/80"
+                />
+              </div>
+            </div>
+          </section>
+        )}
+
         {!bannerDismissed && dueReminders.length > 0 && (
           <section
             aria-label="Upcoming birthday reminders"

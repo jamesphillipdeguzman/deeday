@@ -15,7 +15,7 @@ describe('Deeday UI critical flows', () => {
     expect(await screen.findByText('No birthdays added yet')).toBeInTheDocument()
 
     // Open Add Birthday modal
-    await user.click(screen.getByRole('button', { name: /add birthday/i }))
+    await user.click(screen.getAllByRole('button', { name: /add birthday/i })[0])
 
     await user.type(screen.getByLabelText(/name \*/i), 'Clara Oswald')
     await user.type(screen.getByLabelText(/relationship \*/i), 'Friend')
@@ -149,7 +149,7 @@ describe('Deeday UI critical flows', () => {
     expect(await screen.findByText('Zoe')).toBeInTheDocument()
 
     const getCardOrder = () =>
-      screen.getAllByRole('heading', { level: 2 }).map((el) => el.textContent?.trim())
+      screen.getAllByRole('article').map((el) => el.querySelector('h2')?.textContent?.trim())
 
     // Default sort ('soonest')
     const sortSelect = screen.getByLabelText(/sort birthdays/i)
