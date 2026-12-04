@@ -1,11 +1,12 @@
 import React, { useRef } from 'react'
-import { Bell, Calendar, Download, Upload, X } from 'lucide-react'
+import { Bell, Calendar, Download, Monitor, Moon, Sun, Upload, X } from 'lucide-react'
 import type { LeapDayPolicy, UserPreferences } from '../types/birthday'
 import { getDefaultTimezone } from '../lib/birthday'
 import {
   getBrowserNotificationStatus,
   requestBrowserNotificationPermission,
 } from '../lib/reminders'
+import type { ThemePreference } from '../lib/theme'
 import { ALLOWED_REMINDER_OFFSETS } from '../lib/validation'
 
 const COMMON_TIMEZONES = [
@@ -29,9 +30,11 @@ const COMMON_TIMEZONES = [
 interface SettingsModalProps {
   isOpen: boolean
   preferences: UserPreferences
+  theme: ThemePreference
   memberCount: number
   onClose: () => void
   onUpdatePreferences: (next: UserPreferences) => void
+  onUpdateTheme: (next: ThemePreference) => void
   onExportAllIcs: () => void
   onExportJson: () => void
   onImportJson: (file: File) => void
@@ -40,9 +43,11 @@ interface SettingsModalProps {
 export function SettingsModal({
   isOpen,
   preferences,
+  theme,
   memberCount,
   onClose,
   onUpdatePreferences,
+  onUpdateTheme,
   onExportAllIcs,
   onExportJson,
   onImportJson,
@@ -85,38 +90,79 @@ export function SettingsModal({
     }
   }
 
+  const themeOptions: { value: ThemePreference; label: string; Icon: typeof Sun }[] = [
+    { value: 'light', label: 'Light', Icon: Sun },
+    { value: 'dark', label: 'Dark', Icon: Moon },
+    { value: 'system', label: 'System', Icon: Monitor },
+  ]
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 dark:bg-black/70 p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
     >
-      <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 my-8 space-y-6">
+      <div className="bg-white dark:bg-gray-900 dark:border dark:border-gray-800 rounded-2xl shadow-xl max-w-lg w-full p-6 my-8 space-y-6">
         <div className="flex items-center justify-between">
-          <h2 id="settings-modal-title" className="text-xl font-bold text-gray-900">
-            Preferences & Data
+          <h2 id="settings-modal-title" className="text-xl font-bold text-gray-900 dark:text-gray-100">
+            Preferences &amp; Data
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close settings"
-            className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"
+            className="p-1.5 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="space-y-4">
+          {/* Theme Switcher */}
           <div>
-            <label htmlFor="pref-timezone" className="block text-sm font-medium text-gray-700 mb-1">
+            <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+              Appearance
+            </span>
+            <div
+              role="group"
+              aria-label="Theme preference"
+              className="grid grid-cols-3 gap-2 p-1 rounded-xl bg-gray-100 dark:bg-gray-800"
+            >
+              {themeOptions.map(({ value, label, Icon }) => {
+                const active = theme === value
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onUpdateTheme(value)}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                      active
+                        ? 'bg-white dark:bg-gray-900 text-purple-700 dark:text-purple-300 shadow-sm'
+                        : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="pref-timezone"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+            >
               Timezone
             </label>
             <select
               id="pref-timezone"
               value={preferences.timezone}
               onChange={(e) => onUpdatePreferences({ ...preferences, timezone: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
             >
               {finalTzOptions.map((tz) => (
                 <option key={tz} value={tz}>
@@ -127,7 +173,7 @@ export function SettingsModal({
           </div>
 
           <div>
-            <span className="block text-sm font-medium text-gray-700 mb-1">
+            <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Leap-Day (Feb 29) in Non-Leap Years
             </span>
             <div className="grid grid-cols-2 gap-2">
@@ -145,8 +191,8 @@ export function SettingsModal({
                   }
                   className={`px-3 py-2 rounded-lg border text-sm font-medium transition ${
                     preferences.leapDayPolicy === opt.value
-                      ? 'border-purple-600 bg-purple-50 text-purple-800'
-                      : 'border-gray-300 text-gray-700 hover:bg-gray-50'
+                      ? 'border-purple-600 bg-purple-50 dark:bg-purple-950/60 text-purple-800 dark:text-purple-200'
+                      : 'border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800'
                   }`}
                 >
                   {opt.label}
@@ -156,7 +202,7 @@ export function SettingsModal({
           </div>
 
           <div>
-            <span className="block text-sm font-medium text-gray-700 mb-1.5">
+            <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
               Reminder Schedule
             </span>
             <div className="flex flex-wrap gap-2">
@@ -171,7 +217,7 @@ export function SettingsModal({
                     className={`px-3 py-1.5 rounded-full text-xs font-medium border transition ${
                       active
                         ? 'bg-purple-600 text-white border-purple-600'
-                        : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                        : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700'
                     }`}
                   >
                     {label}
@@ -181,13 +227,13 @@ export function SettingsModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 border border-gray-200">
+          <div className="flex items-center justify-between p-3 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700">
             <div className="pr-3">
-              <p className="text-sm font-medium text-gray-800 flex items-center gap-1.5">
-                <Bell className="h-4 w-4 text-purple-600" />
+              <p className="text-sm font-medium text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                <Bell className="h-4 w-4 text-purple-600 dark:text-purple-400" />
                 Browser Notifications
               </p>
-              <p className="text-xs text-gray-500 mt-0.5">
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                 {notifStatus === 'unsupported'
                   ? 'Not supported in this browser — use .ics calendar alarms below.'
                   : notifStatus === 'denied'
@@ -202,7 +248,7 @@ export function SettingsModal({
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition disabled:opacity-50 ${
                 preferences.browserNotificationsEnabled
                   ? 'bg-purple-600 text-white'
-                  : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-100'
+                  : 'bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800'
               }`}
             >
               {preferences.browserNotificationsEnabled ? 'Enabled' : 'Enable'}
@@ -210,14 +256,14 @@ export function SettingsModal({
           </div>
         </div>
 
-        <div className="border-t pt-4 space-y-2">
-          <p className="text-sm font-medium text-gray-700">Calendar & Backup</p>
+        <div className="border-t border-gray-200 dark:border-gray-800 pt-4 space-y-2">
+          <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Calendar &amp; Backup</p>
           <div className="grid sm:grid-cols-3 gap-2">
             <button
               type="button"
               disabled={memberCount === 0}
               onClick={onExportAllIcs}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-200 bg-purple-50 text-purple-800 hover:bg-purple-100 disabled:opacity-50 text-xs font-medium"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/50 text-purple-800 dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/60 disabled:opacity-50 text-xs font-medium"
             >
               <Calendar className="h-4 w-4" />
               Export .ics
@@ -226,7 +272,7 @@ export function SettingsModal({
               type="button"
               disabled={memberCount === 0}
               onClick={onExportJson}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50 text-xs font-medium"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50 text-xs font-medium"
             >
               <Download className="h-4 w-4" />
               Export JSON
@@ -234,7 +280,7 @@ export function SettingsModal({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 text-xs font-medium"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 text-xs font-medium"
             >
               <Upload className="h-4 w-4" />
               Import JSON

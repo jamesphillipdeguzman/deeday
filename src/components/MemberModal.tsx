@@ -125,21 +125,21 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 dark:bg-black/70 p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="member-modal-title"
     >
-      <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 my-8">
+      <div className="bg-white dark:bg-gray-900 dark:border dark:border-gray-800 rounded-2xl shadow-xl max-w-lg w-full p-6 my-8">
         <div className="flex items-center justify-between mb-4">
-          <h2 id="member-modal-title" className="text-xl font-bold text-gray-900">
+          <h2 id="member-modal-title" className="text-xl font-bold text-gray-900 dark:text-gray-100">
             {editingMember ? 'Edit Birthday' : 'Add Birthday'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"
+            className="p-1.5 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
           >
             <X className="h-5 w-5" />
           </button>
@@ -148,7 +148,7 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="member-name" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="member-name" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Name *
               </label>
               <input
@@ -158,15 +158,15 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
                 onChange={(e) => setName(e.target.value)}
                 maxLength={100}
                 placeholder="e.g., Maya Lin"
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
               />
-              {errors.name && <p className="text-xs text-red-600 mt-1">{errors.name}</p>}
+              {errors.name && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{errors.name}</p>}
             </div>
 
             <div>
               <label
                 htmlFor="member-relationship"
-                className="block text-sm font-medium text-gray-700 mb-1"
+                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
               >
                 Relationship *
               </label>
@@ -177,17 +177,17 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
                 onChange={(e) => setRelationship(e.target.value)}
                 maxLength={60}
                 placeholder="e.g., Sister, Colleague"
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
               />
               {errors.relationship && (
-                <p className="text-xs text-red-600 mt-1">{errors.relationship}</p>
+                <p className="text-xs text-red-600 dark:text-red-400 mt-1">{errors.relationship}</p>
               )}
             </div>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor="member-month" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="member-month" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Month *
               </label>
               <select
@@ -199,7 +199,7 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
                   const nextMax = daysInMonth(2024, nextMonth)
                   if (birthDay > nextMax) setBirthDay(nextMax)
                 }}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
               >
                 {MONTHS.map((label, idx) => (
                   <option key={label} value={idx + 1}>
@@ -210,14 +210,14 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
             </div>
 
             <div>
-              <label htmlFor="member-day" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="member-day" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                 Day *
               </label>
               <select
                 id="member-day"
                 value={birthDay}
                 onChange={(e) => setBirthDay(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
               >
                 {Array.from({ length: maxDays }, (_, i) => i + 1).map((d) => (
                   <option key={d} value={d}>
@@ -225,15 +225,15 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
                   </option>
                 ))}
               </select>
-              {errors.birthDay && <p className="text-xs text-red-600 mt-1">{errors.birthDay}</p>}
+              {errors.birthDay && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{errors.birthDay}</p>}
             </div>
 
             <div className="col-span-2 sm:col-span-1">
               <div className="flex items-center justify-between mb-1">
-                <label htmlFor="member-year" className="block text-sm font-medium text-gray-700">
+                <label htmlFor="member-year" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
                   Birth Year
                 </label>
-                <label className="inline-flex items-center gap-1 text-xs text-gray-600 cursor-pointer">
+                <label className="inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={knowBirthYear}
@@ -252,14 +252,14 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
                 min={1850}
                 max={new Date().getFullYear()}
                 placeholder={knowBirthYear ? 'e.g., 1994' : 'Optional'}
-                className="w-full px-3 py-2 rounded-lg border border-gray-300 disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 disabled:bg-gray-100 dark:disabled:bg-gray-800/50 disabled:text-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
               />
-              {errors.birthYear && <p className="text-xs text-red-600 mt-1">{errors.birthYear}</p>}
+              {errors.birthYear && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{errors.birthYear}</p>}
             </div>
           </div>
 
           <div>
-            <label htmlFor="member-tags" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="member-tags" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Tags / Groups (comma-separated)
             </label>
             <input
@@ -268,12 +268,12 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
               placeholder="e.g., Family, VIP, Work"
-              className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
           </div>
 
           <div>
-            <label htmlFor="member-gift" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="member-gift" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Gift Ideas
             </label>
             <div className="flex gap-2">
@@ -289,12 +289,12 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
                   }
                 }}
                 placeholder="Add a gift idea..."
-                className="flex-1 px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="flex-1 px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
               />
               <button
                 type="button"
                 onClick={handleAddGiftIdea}
-                className="px-3 py-2 rounded-lg bg-purple-100 text-purple-700 hover:bg-purple-200 font-medium inline-flex items-center gap-1"
+                className="px-3 py-2 rounded-lg bg-purple-100 dark:bg-purple-900/60 text-purple-700 dark:text-purple-200 hover:bg-purple-200 dark:hover:bg-purple-800 font-medium inline-flex items-center gap-1"
               >
                 <Plus className="h-4 w-4" />
                 Add
@@ -305,14 +305,14 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
                 {giftIdeas.map((idea, idx) => (
                   <li
                     key={`${idea}-${idx}`}
-                    className="inline-flex items-center gap-1 bg-pink-50 text-pink-800 text-xs px-2.5 py-1 rounded-full border border-pink-200"
+                    className="inline-flex items-center gap-1 bg-pink-50 dark:bg-pink-950/50 text-pink-800 dark:text-pink-200 text-xs px-2.5 py-1 rounded-full border border-pink-200 dark:border-pink-800"
                   >
                     <span>{idea}</span>
                     <button
                       type="button"
                       aria-label={`Remove gift idea ${idea}`}
                       onClick={() => setGiftIdeas((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-pink-600 hover:text-pink-900"
+                      className="text-pink-600 dark:text-pink-300 hover:text-pink-900 dark:hover:text-white"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -323,7 +323,7 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
           </div>
 
           <div>
-            <label htmlFor="member-notes" className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="member-notes" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
               Notes
             </label>
             <textarea
@@ -333,16 +333,16 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
               onChange={(e) => setNotes(e.target.value)}
               maxLength={1000}
               placeholder="Party preferences, dietary notes, etc."
-              className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
-            {errors.notes && <p className="text-xs text-red-600 mt-1">{errors.notes}</p>}
+            {errors.notes && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{errors.notes}</p>}
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 font-medium"
+              className="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 font-medium"
             >
               Cancel
             </button>

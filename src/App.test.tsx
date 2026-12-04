@@ -163,4 +163,25 @@ describe('Deeday UI critical flows', () => {
     await user.selectOptions(sortSelect, 'age')
     expect(getCardOrder()).toEqual(['Maya', 'Zoe', 'Adam'])
   })
+
+  it('switches theme in Settings, persists to localStorage, and navigates to landing on logo click', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+
+    // Open Settings and toggle Dark -> Light
+    await user.click(screen.getByRole('button', { name: /open preferences and export/i }))
+    await user.click(screen.getByRole('button', { name: /^dark$/i }))
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(localStorage.getItem('deeday_theme')).toBe('dark')
+
+    await user.click(screen.getByRole('button', { name: /^light$/i }))
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(localStorage.getItem('deeday_theme')).toBe('light')
+
+    await user.click(screen.getByRole('button', { name: /close settings/i }))
+
+    // Click Deeday header brand button to navigate to landing view
+    await user.click(screen.getByRole('button', { name: /go to deeday landing page/i }))
+    expect(screen.getByRole('button', { name: /view directory/i })).toBeInTheDocument()
+  })
 })

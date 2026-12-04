@@ -52,6 +52,12 @@ import {
   upsertCloudPreferences,
   type AuthUser,
 } from './lib/storage'
+import {
+  applyTheme,
+  getStoredTheme,
+  setStoredTheme,
+  type ThemePreference,
+} from './lib/theme'
 import { parseStoredMembers } from './lib/validation'
 import { AuthModal } from './components/AuthModal'
 import { CelebrationOverlay } from './components/CelebrationOverlay'
@@ -86,6 +92,23 @@ function App() {
   const [authOpen, setAuthOpen] = useState(false)
   const [bannerDismissed, setBannerDismissed] = useState(false)
   const [toast, setToast] = useState<ToastState | null>(null)
+  const [theme, setTheme] = useState<ThemePreference>(() => getStoredTheme())
+  const [view, setView] = useState<'landing' | 'dashboard'>('dashboard')
+
+  useEffect(() => {
+    applyTheme(theme)
+    if (theme !== 'system' || typeof window === 'undefined' || !window.matchMedia) return
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = () => applyTheme('system')
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [theme])
+
+  const handleUpdateTheme = (nextTheme: ThemePreference) => {
+    setTheme(nextTheme)
+    setStoredTheme(nextTheme)
+    applyTheme(nextTheme)
+  }
 
   const showToast = useCallback(
     (type: ToastState['type'], message: string, undoMember?: BirthdayMember) => {
@@ -422,7 +445,7 @@ function App() {
   const renderSyncBadge = () => {
     if (!user) {
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-700">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300">
           <CloudOff className="h-3.5 w-3.5" />
           Local only
         </span>
@@ -430,7 +453,7 @@ function App() {
     }
     if (syncStatus === 'syncing') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200">
           <Cloud className="h-3.5 w-3.5 animate-pulse" />
           Syncing...
         </span>
@@ -438,7 +461,7 @@ function App() {
     }
     if (syncStatus === 'offline') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200">
           <CloudOff className="h-3.5 w-3.5" />
           Offline
         </span>
@@ -446,34 +469,43 @@ function App() {
     }
     if (syncStatus === 'error') {
       return (
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-200">
           <CloudOff className="h-3.5 w-3.5" />
           Sync error
         </span>
       )
     }
     return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200">
         <Cloud className="h-3.5 w-3.5" />
         Synced
       </span>
     )
   }
 
+  const showHero = view === 'landing' || !user || members.length === 0
+
   return (
-    <div className="relative overflow-hidden min-h-screen flex flex-col bg-gradient-to-br from-purple-50 via-white to-pink-50 text-gray-900">
+    <div className="relative overflow-hidden min-h-screen flex flex-col bg-gradient-to-br from-purple-50 via-white to-pink-50 dark:from-gray-950 dark:via-gray-950 dark:to-purple-950/30 text-gray-900 dark:text-gray-100">
       <CelebrationOverlay />
-      <header className="border-b border-purple-100 bg-white/80 backdrop-blur sticky top-0 z-30">
+      <header className="border-b border-purple-100 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur sticky top-0 z-30">
         <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-purple-600 text-white shadow-sm">
+          <button
+            type="button"
+            onClick={() => setView('landing')}
+            aria-label="Go to Deeday landing page"
+            className="flex items-center gap-2.5 text-left cursor-pointer group rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+          >
+            <div className="p-2 rounded-xl bg-purple-600 group-hover:bg-purple-700 text-white shadow-sm transition">
               <Calendar className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-purple-900 leading-tight">Deeday</h1>
-              <p className="text-xs text-gray-500">Never miss a special day</p>
+              <h1 className="text-xl font-bold text-purple-900 dark:text-purple-200 group-hover:text-purple-700 dark:group-hover:text-purple-100 leading-tight transition">
+                Deeday
+              </h1>
+              <p className="text-xs text-gray-500 dark:text-gray-400">Never miss a special day</p>
             </div>
-          </div>
+          </button>
 
           <div className="flex items-center gap-2 flex-wrap">
             {renderSyncBadge()}
@@ -482,7 +514,7 @@ function App() {
               <button
                 type="button"
                 onClick={() => void handleSignOut()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Sign out
@@ -491,7 +523,7 @@ function App() {
               <button
                 type="button"
                 onClick={() => setAuthOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 text-xs font-medium text-purple-800 hover:bg-purple-100"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/60 text-xs font-medium text-purple-800 dark:text-purple-200 hover:bg-purple-100 dark:hover:bg-purple-900/70"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 Sign in to sync
@@ -502,7 +534,7 @@ function App() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label="Open preferences and export"
-              className="p-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"
+              className="p-2 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
             >
               <Settings className="h-4 w-4" />
             </button>
@@ -523,10 +555,10 @@ function App() {
       </header>
 
       <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-6">
-        {(!user || members.length === 0) && (
+        {showHero && (
           <section
             aria-label="Welcome to Deeday"
-            className="relative overflow-hidden rounded-3xl border border-purple-100 bg-white/90 backdrop-blur-sm shadow-sm p-6 sm:p-8"
+            className="relative overflow-hidden rounded-3xl border border-purple-100 dark:border-gray-800 bg-white/90 dark:bg-gray-900/85 backdrop-blur-sm shadow-sm p-6 sm:p-8"
           >
             {/* Subtle ambient blurred backdrop */}
             <div
@@ -542,14 +574,14 @@ function App() {
 
             <div className="relative z-10 grid md:grid-cols-12 items-center gap-6">
               <div className="md:col-span-7 space-y-3">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200">
                   <Sparkles className="h-3.5 w-3.5" />
                   Private &amp; Timezone-Safe
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-gray-100">
                   Celebrate every milestone, right on time.
                 </h2>
-                <p className="text-sm text-gray-700 max-w-xl">
+                <p className="text-sm text-gray-700 dark:text-gray-300 max-w-xl">
                   Keep track of family and friends&apos; birthdays with leap-day rules, gift
                   ideas, calendar exports, and encrypted cloud sync.
                 </p>
@@ -565,11 +597,20 @@ function App() {
                     <Plus className="h-4 w-4" />
                     Add Birthday
                   </button>
+                  {view === 'landing' && (
+                    <button
+                      type="button"
+                      onClick={() => setView('dashboard')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white/90 dark:bg-gray-800 text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700 text-sm font-medium"
+                    >
+                      View Directory
+                    </button>
+                  )}
                   {!user && (
                     <button
                       type="button"
                       onClick={() => setAuthOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-purple-200 bg-white/90 text-purple-800 hover:bg-purple-50 text-sm font-medium"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-purple-200 dark:border-purple-800 bg-white/90 dark:bg-gray-800 text-purple-800 dark:text-purple-200 hover:bg-purple-50 dark:hover:bg-gray-700 text-sm font-medium"
                     >
                       <LogIn className="h-4 w-4" />
                       Sign in to sync
@@ -582,7 +623,7 @@ function App() {
                 <img
                   src="/images/hero-image.webp"
                   alt="Deeday keepsake calendar and family celebration"
-                  className="w-full h-44 sm:h-52 md:h-56 object-cover rounded-2xl shadow-lg border border-white/80"
+                  className="w-full h-44 sm:h-52 md:h-56 object-cover rounded-2xl shadow-lg border border-white/80 dark:border-gray-700/80"
                 />
               </div>
             </div>
@@ -633,7 +674,7 @@ function App() {
           </section>
         )}
 
-        <section className="bg-white rounded-2xl shadow-sm border border-purple-100 p-4 space-y-3">
+        <section className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-purple-100 dark:border-gray-800 p-4 space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
               <Search className="h-4 w-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -643,7 +684,7 @@ function App() {
                 placeholder="Search by name, relationship, tag, or gift idea..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
               />
             </div>
 
@@ -653,7 +694,7 @@ function App() {
                   aria-label="Filter by tag"
                   value={selectedTag}
                   onChange={(e) => setSelectedTag(e.target.value)}
-                  className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
                 >
                   <option value="all">All tags</option>
                   {allTags.map((t) => (
@@ -668,7 +709,7 @@ function App() {
                 aria-label="Sort birthdays"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
               >
                 <option value="soonest">Sort: Soonest</option>
                 <option value="name">Sort: Name (A–Z)</option>
@@ -696,7 +737,7 @@ function App() {
                 className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
                   activeTab === tab.id
                     ? 'bg-purple-600 text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'
                 }`}
               >
                 {tab.label}
@@ -710,15 +751,15 @@ function App() {
             {[1, 2, 3, 4].map((n) => (
               <div
                 key={n}
-                className="h-32 rounded-2xl bg-white border border-purple-100 p-4 animate-pulse"
+                className="h-32 rounded-2xl bg-white dark:bg-gray-900 border border-purple-100 dark:border-gray-800 p-4 animate-pulse"
               />
             ))}
           </div>
         ) : members.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-dashed border-purple-200 p-10 text-center space-y-3">
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-dashed border-purple-200 dark:border-gray-700 p-10 text-center space-y-3">
             <Gift className="h-10 w-10 text-purple-400 mx-auto" />
-            <h2 className="text-lg font-semibold text-gray-900">No birthdays added yet</h2>
-            <p className="text-sm text-gray-600 max-w-md mx-auto">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">No birthdays added yet</h2>
+            <p className="text-sm text-gray-600 dark:text-gray-400 max-w-md mx-auto">
               Add your family and friends to get accurate countdowns, leap-day handling, gift ideas,
               and calendar reminders.
             </p>
@@ -735,8 +776,8 @@ function App() {
             </button>
           </div>
         ) : filteredAndSorted.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center space-y-2">
-            <p className="text-sm font-medium text-gray-800">No birthdays match your filters</p>
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-8 text-center space-y-2">
+            <p className="text-sm font-medium text-gray-800 dark:text-gray-200">No birthdays match your filters</p>
             <button
               type="button"
               onClick={() => {
@@ -744,7 +785,7 @@ function App() {
                 setActiveTab('all')
                 setSelectedTag('all')
               }}
-              className="text-xs font-medium text-purple-700 hover:underline"
+              className="text-xs font-medium text-purple-700 dark:text-purple-300 hover:underline"
             >
               Clear filters
             </button>
@@ -754,25 +795,27 @@ function App() {
             {filteredAndSorted.map(({ member, calc }) => (
               <article
                 key={member.id}
-                className={`bg-white rounded-2xl border p-4 shadow-sm flex flex-col justify-between gap-3 transition ${
-                  calc.isToday ? 'border-pink-400 ring-2 ring-pink-200' : 'border-purple-100'
+                className={`bg-white dark:bg-gray-900 rounded-2xl border p-4 shadow-sm flex flex-col justify-between gap-3 transition ${
+                  calc.isToday
+                    ? 'border-pink-400 ring-2 ring-pink-200 dark:ring-pink-900/60'
+                    : 'border-purple-100 dark:border-gray-800'
                 }`}
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h2 className="font-bold text-gray-900 text-base flex items-center gap-1.5">
+                      <h2 className="font-bold text-gray-900 dark:text-gray-100 text-base flex items-center gap-1.5">
                         {member.name}
                         {calc.isLeapDayBirthday && (
                           <span
                             title="Leap-day birthday (Feb 29)"
-                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200"
                           >
                             Leap Day
                           </span>
                         )}
                       </h2>
-                      <p className="text-xs text-gray-600">{member.relationship}</p>
+                      <p className="text-xs text-gray-600 dark:text-gray-400">{member.relationship}</p>
                     </div>
 
                     <span
@@ -780,8 +823,8 @@ function App() {
                         calc.isToday
                           ? 'bg-pink-600 text-white'
                           : calc.daysUntil <= 7
-                            ? 'bg-purple-100 text-purple-800'
-                            : 'bg-gray-100 text-gray-700'
+                            ? 'bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200'
+                            : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
                       }`}
                     >
                       {calc.isToday
@@ -792,18 +835,18 @@ function App() {
                     </span>
                   </div>
 
-                  <p className="text-sm text-purple-800 font-medium flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-purple-500" />
+                  <p className="text-sm text-purple-800 dark:text-purple-300 font-medium flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-purple-500 dark:text-purple-400" />
                     <span>{calc.formattedDate}</span>
                     {calc.turningAge !== null && (
-                      <span className="text-gray-600 font-normal">
+                      <span className="text-gray-600 dark:text-gray-400 font-normal">
                         • {calc.isToday ? `Turning ${calc.turningAge} today` : `Turning ${calc.turningAge}`}
                       </span>
                     )}
                   </p>
 
                   {calc.isRecent && (
-                    <p className="text-xs text-amber-700">
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
                       Celebrated {calc.daysSinceLast} day{calc.daysSinceLast === 1 ? '' : 's'} ago
                     </p>
                   )}
@@ -823,7 +866,7 @@ function App() {
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] transition ${
                               isTagActive
                                 ? 'bg-purple-600 text-white'
-                                : 'bg-purple-50 text-purple-700 hover:bg-purple-100'
+                                : 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/60'
                             }`}
                           >
                             <Tag className="h-2.5 w-2.5" />
@@ -835,23 +878,23 @@ function App() {
                   )}
 
                   {member.giftIdeas.length > 0 && (
-                    <p className="text-xs text-gray-600">
-                      <span className="font-medium text-gray-700">Gifts:</span>{' '}
+                    <p className="text-xs text-gray-600 dark:text-gray-400">
+                      <span className="font-medium text-gray-700 dark:text-gray-300">Gifts:</span>{' '}
                       {member.giftIdeas.join(', ')}
                     </p>
                   )}
 
                   {member.notes && (
-                    <p className="text-xs text-gray-500 line-clamp-2">{member.notes}</p>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">{member.notes}</p>
                   )}
                 </div>
 
-                <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-gray-100">
+                <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-gray-100 dark:border-gray-800">
                   <button
                     type="button"
                     onClick={() => handleExportSingleIcs(member)}
                     aria-label={`Export ${member.name}'s birthday to calendar`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-gray-600 hover:bg-gray-100"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
                   >
                     <Download className="h-3.5 w-3.5" />
                     .ics
@@ -863,7 +906,7 @@ function App() {
                       setMemberModalOpen(true)
                     }}
                     aria-label={`Edit ${member.name}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-purple-700 hover:bg-purple-50"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/60"
                   >
                     <Edit3 className="h-3.5 w-3.5" />
                     Edit
@@ -872,7 +915,7 @@ function App() {
                     type="button"
                     onClick={() => void handleDeleteMember(member)}
                     aria-label={`Delete ${member.name}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-red-600 hover:bg-red-50"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Delete
@@ -928,9 +971,11 @@ function App() {
       <SettingsModal
         isOpen={settingsOpen}
         preferences={preferences}
+        theme={theme}
         memberCount={members.length}
         onClose={() => setSettingsOpen(false)}
         onUpdatePreferences={(next) => void handleUpdatePreferences(next)}
+        onUpdateTheme={handleUpdateTheme}
         onExportAllIcs={handleExportAllIcs}
         onExportJson={handleExportJson}
         onImportJson={(file) => void handleImportJson(file)}

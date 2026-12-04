@@ -6,6 +6,16 @@
   <link rel="icon" type="image/x-icon" href="/favicon/favicon.ico" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Deeday</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('deeday_theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = saved === 'dark' || (saved !== 'light' && prefersDark);
+        document.documentElement.classList.toggle('dark', isDark);
+      } catch (e) {}
+    })();
+  </script>
 
   <!-- Open Graph Meta Tags -->
   <meta property="og:title" content="Deeday - Family Birthday Tracker" />
