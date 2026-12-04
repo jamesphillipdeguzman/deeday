@@ -6,9 +6,9 @@ import {
   getAuthenticatedUser,
   setSessionCookie,
   signSessionToken,
-} from './_lib/auth'
-import { getSql } from './_lib/db'
-import { parseBody, sendJson } from './_lib/http'
+} from './_lib/auth.js'
+import { getSql } from './_lib/db.js'
+import { parseBody, sendJson } from './_lib/http.js'
 
 const credentialsSchema = z.object({
   email: z.string().trim().email('Valid email is required').max(254),

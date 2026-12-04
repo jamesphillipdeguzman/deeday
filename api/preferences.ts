@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { userPreferencesSchema } from '../src/lib/validation'
-import { getAuthenticatedUser } from './_lib/auth'
-import { getSql } from './_lib/db'
-import { parseBody, sendJson } from './_lib/http'
+import { getAuthenticatedUser } from './_lib/auth.js'
+import { getSql } from './_lib/db.js'
+import { parseBody, sendJson } from './_lib/http.js'
+import { userPreferencesSchema } from './_lib/validation.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {

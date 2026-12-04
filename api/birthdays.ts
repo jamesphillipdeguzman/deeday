@@ -1,10 +1,23 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { z } from 'zod'
-import { birthdayMemberInputSchema } from '../src/lib/validation'
-import type { BirthdayMember } from '../src/types/birthday'
-import { getAuthenticatedUser } from './_lib/auth'
-import { getSql } from './_lib/db'
-import { parseBody, sendJson } from './_lib/http'
+import { getAuthenticatedUser } from './_lib/auth.js'
+import { getSql } from './_lib/db.js'
+import { parseBody, sendJson } from './_lib/http.js'
+import { birthdayMemberInputSchema } from './_lib/validation.js'
+
+interface BirthdayMemberDto {
+  id: string
+  name: string
+  birthMonth: number
+  birthDay: number
+  birthYear: number | null
+  relationship: string
+  tags: string[]
+  notes: string
+  giftIdeas: string[]
+  createdAt: string
+  updatedAt: string
+}
 
 interface DbBirthdayRow {
   id: string
@@ -37,7 +50,7 @@ function parseGiftIdeas(raw: string | null): string[] {
     .filter(Boolean)
 }
 
-function rowToMember(row: DbBirthdayRow): BirthdayMember {
+function rowToMember(row: DbBirthdayRow): BirthdayMemberDto {
   return {
     id: String(row.id),
     name: String(row.name),
@@ -87,7 +100,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return sendJson(res, 400, { error: 'Provide between 1 and 200 birthdays' })
       }
 
-      const savedMembers: BirthdayMember[] = []
+      const savedMembers: BirthdayMemberDto[] = []
       for (const item of rawItems) {
         const parsed = birthdayMemberInputSchema.safeParse(item)
         if (!parsed.success) {
