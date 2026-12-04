@@ -976,12 +976,17 @@ function App() {
         )}
       </main>
 
-      <footer className="relative z-10 bg-cyan-900 text-white py-4 mt-12 text-center">
-        <p className="text-sm">© {new Date().getFullYear()} Deeday. All rights reserved.</p>
-        <p className="text-xs mt-1 text-cyan-200">
-          Timezone: {preferences.timezone} • Leap-day rule:{' '}
-          {preferences.leapDayPolicy === 'feb28' ? 'Feb 28' : 'Mar 1'}
-        </p>
+      <footer className="relative z-10 mt-12 overflow-hidden bg-white/60 dark:bg-gray-950/65 backdrop-blur-lg border-t border-black/10 dark:border-white/15 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] py-5 px-4 text-center">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 footer-streaks" />
+        <div className="relative z-10 max-w-5xl mx-auto space-y-1">
+          <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+            © {new Date().getFullYear()} Deeday • James Phillip De Guzman. All rights reserved.
+          </p>
+          <p className="text-xs text-gray-700 dark:text-gray-300">
+            Timezone: {preferences.timezone} • Leap-day rule:{' '}
+            {preferences.leapDayPolicy === 'feb28' ? 'Feb 28' : 'Mar 1'}
+          </p>
+        </div>
       </footer>
 
       {toast && (
