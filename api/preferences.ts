@@ -1,11 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { getAuthenticatedUser } from './_lib/auth.js'
 import { getSql } from './_lib/db.js'
-import { parseBody, sendJson } from './_lib/http.js'
+import { parseBody, sendJson, verifyCsrfOrigin } from './_lib/http.js'
 import { userPreferencesSchema } from './_lib/validation.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
+    if (!verifyCsrfOrigin(req)) {
+      return sendJson(res, 403, { error: 'Forbidden' })
+    }
+
     const user = await getAuthenticatedUser(req)
     if (!user) {
       return sendJson(res, 401, { error: 'Unauthorized' })
@@ -36,14 +40,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'PUT') {
-      const body = parseBody(req)
-      if (!body) {
-        return sendJson(res, 400, { error: 'Invalid JSON body' })
+      const bodyResult = parseBody(req)
+      if (!bodyResult.ok) {
+        return sendJson(res, bodyResult.status, { error: bodyResult.error })
       }
 
       const parsed = userPreferencesSchema.safeParse({
         browserNotificationsEnabled: false,
-        ...body,
+        ...bodyResult.data,
       })
       if (!parsed.success) {
         return sendJson(res, 400, {
@@ -77,7 +81,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Allow', 'GET, PUT')
     return sendJson(res, 405, { error: 'Method not allowed' })
   } catch (err) {
-    console.error('[api/preferences] request failed:', err instanceof Error ? err.name : 'UnknownError')
+    console.error('[api/preferences] error:', err instanceof Error ? err.name : 'UnknownError')
     return sendJson(res, 500, { error: 'Failed to process preferences request' })
   }
 }

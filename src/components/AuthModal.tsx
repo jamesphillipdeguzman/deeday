@@ -25,8 +25,8 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
       setError('Email is required')
       return
     }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters')
+    if (password.length < 10 || password.length > 72) {
+      setError('Password must be between 10 and 72 characters')
       return
     }
 
@@ -100,10 +100,11 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
               id="auth-password"
               type="password"
               required
-              minLength={8}
+              minLength={10}
+              maxLength={72}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
+              placeholder="10–72 characters"
               className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
           </div>

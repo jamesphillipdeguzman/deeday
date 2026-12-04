@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { SignJWT, jwtVerify } from 'jose'
 
 export const SESSION_COOKIE_NAME = 'deeday_session'
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30 // 30 days
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7 // 7 days
 
 export interface SessionUser {
   id: string
@@ -11,8 +11,8 @@ export interface SessionUser {
 
 function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET
-  if (!secret || secret.length < 16) {
-    throw new Error('JWT_SECRET is not configured')
+  if (!secret || secret.length < 32) {
+    throw new Error('JWT_SECRET must be configured and at least 32 characters')
   }
   return new TextEncoder().encode(secret)
 }
@@ -47,7 +47,11 @@ function parseCookies(header: string | undefined): Record<string, string> {
     const key = part.slice(0, idx).trim()
     const val = part.slice(idx + 1).trim()
     if (key) {
-      out[key] = decodeURIComponent(val)
+      try {
+        out[key] = decodeURIComponent(val)
+      } catch {
+        // Ignore malformed cookie encoding
+      }
     }
   }
   return out
@@ -69,7 +73,7 @@ export function setSessionCookie(res: VercelResponse, token: string): void {
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
     'HttpOnly',
     'Path=/',
-    'SameSite=Lax',
+    'SameSite=Strict',
     `Max-Age=${SESSION_TTL_SECONDS}`,
   ]
   if (isSecureCookie()) {
@@ -83,7 +87,7 @@ export function clearSessionCookie(res: VercelResponse): void {
     `${SESSION_COOKIE_NAME}=`,
     'HttpOnly',
     'Path=/',
-    'SameSite=Lax',
+    'SameSite=Strict',
     'Max-Age=0',
   ]
   if (isSecureCookie()) {

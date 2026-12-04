@@ -47,6 +47,11 @@ To run both the Vite frontend and Vercel Serverless Functions (`/api/*`) locally
      ```env
      DATABASE_URL=postgresql://user:password@ep-example.ap-southeast-1.aws.neon.tech/neondb?sslmode=require
      JWT_SECRET=replace-with-a-long-random-secret-at-least-32-chars
+     ENCRYPTION_KEY=replace-with-64-hex-characters-generated-via-node-crypto
+     ```
+     Generate `ENCRYPTION_KEY` (32 bytes / 64 hex chars) with:
+     ```bash
+     node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
      ```
 3. **Start Vercel dev server**:
    ```bash
@@ -80,5 +85,6 @@ To run both the Vite frontend and Vercel Serverless Functions (`/api/*`) locally
 2. Framework Preset: **Vite** (`Build Command`: `npm run build`, `Output Directory`: `dist`).
 3. Add **Environment Variables** in **Project Settings → Environment Variables** (never prefix these with `VITE_`):
    - `DATABASE_URL` — your Neon PostgreSQL connection string
-   - `JWT_SECRET` — a 32+ character random secret for signing session cookies
+   - `JWT_SECRET` — a 32+ character random secret for signing `SameSite=Strict` `HttpOnly` session cookies
+   - `ENCRYPTION_KEY` — 32-byte AES-256-GCM key (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) for encrypting birthdates, notes, and gift ideas at rest
 4. Deploy — `vercel.json` routes `/api/*` to `api/*.ts` serverless functions and rewrites all other paths to `/index.html`.

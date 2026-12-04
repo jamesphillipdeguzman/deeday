@@ -1,4 +1,4 @@
--- Deeday Neon PostgreSQL Schema (Idempotent)
+-- Deeday Neon PostgreSQL Schema & Encryption-at-Rest Migration (Idempotent)
 -- Run this script in the Neon SQL Editor.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -21,14 +21,22 @@ CREATE TABLE IF NOT EXISTS public.users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 2. Birthdays table
+-- 2. Auth rate limits table (10 attempts per 15 minutes)
+CREATE TABLE IF NOT EXISTS public.auth_rate_limits (
+  key TEXT PRIMARY KEY,
+  attempts INT NOT NULL DEFAULT 1,
+  window_start TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 3. Birthdays table (supports encrypted-at-rest payload + safe migration from legacy columns)
 CREATE TABLE IF NOT EXISTS public.birthdays (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100),
   relationship TEXT NOT NULL CHECK (char_length(relationship) BETWEEN 1 AND 60),
-  birth_month INT NOT NULL CHECK (birth_month BETWEEN 1 AND 12),
-  birth_day INT NOT NULL CHECK (birth_day BETWEEN 1 AND 31),
+  birthdate_enc TEXT NULL,
+  birth_month INT NULL CHECK (birth_month IS NULL OR (birth_month BETWEEN 1 AND 12)),
+  birth_day INT NULL CHECK (birth_day IS NULL OR (birth_day BETWEEN 1 AND 31)),
   birth_year INT NULL CHECK (birth_year IS NULL OR (birth_year BETWEEN 1850 AND 2100)),
   tags TEXT[] NOT NULL DEFAULT '{}',
   notes TEXT NOT NULL DEFAULT '' CHECK (char_length(notes) <= 1000),
@@ -36,6 +44,14 @@ CREATE TABLE IF NOT EXISTS public.birthdays (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Safe upgrade for existing deployments that created birth_month/birth_day as NOT NULL
+ALTER TABLE public.birthdays
+  ADD COLUMN IF NOT EXISTS birthdate_enc TEXT NULL;
+
+ALTER TABLE public.birthdays
+  ALTER COLUMN birth_month DROP NOT NULL,
+  ALTER COLUMN birth_day DROP NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_birthdays_user_id ON public.birthdays(user_id);
 
@@ -45,7 +61,7 @@ CREATE TRIGGER trg_birthdays_updated_at
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
 
--- 3. User preferences table
+-- 4. User preferences table
 CREATE TABLE IF NOT EXISTS public.user_preferences (
   user_id UUID PRIMARY KEY REFERENCES public.users(id) ON DELETE CASCADE,
   timezone TEXT NOT NULL DEFAULT 'Asia/Manila',

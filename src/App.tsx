@@ -381,7 +381,13 @@ function App() {
     }
     setUser(null)
     setSyncStatus('local')
-    showToast('info', 'Signed out. Switched to local storage.')
+    setMembers([])
+    saveLocalMembers([])
+    setEditingMember(null)
+    setSearchTerm('')
+    setSelectedTag('all')
+    setBannerDismissed(false)
+    showToast('info', 'Signed out. Cleared session data.')
   }
 
   const allTags = useMemo(() => {

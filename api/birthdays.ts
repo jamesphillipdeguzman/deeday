@@ -1,8 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { z } from 'zod'
 import { getAuthenticatedUser } from './_lib/auth.js'
+import { decryptForUser, encryptForUser } from './_lib/crypto.js'
 import { getSql } from './_lib/db.js'
-import { parseBody, sendJson } from './_lib/http.js'
+import { parseBody, sendJson, verifyCsrfOrigin } from './_lib/http.js'
 import { birthdayMemberInputSchema } from './_lib/validation.js'
 
 interface BirthdayMemberDto {
@@ -19,13 +20,21 @@ interface BirthdayMemberDto {
   updatedAt: string
 }
 
+interface EncryptedSensitivePayload {
+  birthMonth: number
+  birthDay: number
+  birthYear: number | null
+  notes: string
+  giftIdeas: string[]
+}
+
 interface DbBirthdayRow {
   id: string
-  user_id: string
   name: string
   relationship: string
-  birth_month: number
-  birth_day: number
+  birthdate_enc: string | null
+  birth_month: number | null
+  birth_day: number | null
   birth_year: number | null
   tags: string[] | null
   notes: string | null
@@ -34,7 +43,7 @@ interface DbBirthdayRow {
   updated_at: string
 }
 
-function parseGiftIdeas(raw: string | null): string[] {
+function parseLegacyGiftIdeas(raw: string | null): string[] {
   if (!raw) return []
   try {
     const parsed = JSON.parse(raw)
@@ -50,19 +59,51 @@ function parseGiftIdeas(raw: string | null): string[] {
     .filter(Boolean)
 }
 
-function rowToMember(row: DbBirthdayRow): BirthdayMemberDto {
-  return {
-    id: String(row.id),
-    name: String(row.name),
-    relationship: String(row.relationship),
-    birthMonth: Number(row.birth_month),
-    birthDay: Number(row.birth_day),
+function rowToMember(
+  row: DbBirthdayRow,
+  userId: string
+): { member: BirthdayMemberDto; needsBackfill: boolean; encryptedPayload?: string } {
+  if (row.birthdate_enc) {
+    const decrypted = decryptForUser<EncryptedSensitivePayload>(row.birthdate_enc, userId)
+    return {
+      needsBackfill: false,
+      member: {
+        id: String(row.id),
+        name: String(row.name),
+        relationship: String(row.relationship),
+        birthMonth: Number(decrypted.birthMonth),
+        birthDay: Number(decrypted.birthDay),
+        birthYear: decrypted.birthYear === null ? null : Number(decrypted.birthYear),
+        tags: Array.isArray(row.tags) ? row.tags : [],
+        notes: typeof decrypted.notes === 'string' ? decrypted.notes : '',
+        giftIdeas: Array.isArray(decrypted.giftIdeas) ? decrypted.giftIdeas : [],
+        createdAt: new Date(row.created_at).toISOString(),
+        updatedAt: new Date(row.updated_at).toISOString(),
+      },
+    }
+  }
+
+  // Legacy plaintext row fallback + lazy encryption backfill
+  const legacyPayload: EncryptedSensitivePayload = {
+    birthMonth: Number(row.birth_month ?? 1),
+    birthDay: Number(row.birth_day ?? 1),
     birthYear: row.birth_year === null ? null : Number(row.birth_year),
-    tags: Array.isArray(row.tags) ? row.tags : [],
     notes: row.notes ?? '',
-    giftIdeas: parseGiftIdeas(row.gift_ideas),
-    createdAt: new Date(row.created_at).toISOString(),
-    updatedAt: new Date(row.updated_at).toISOString(),
+    giftIdeas: parseLegacyGiftIdeas(row.gift_ideas),
+  }
+
+  return {
+    needsBackfill: true,
+    encryptedPayload: encryptForUser(legacyPayload, userId),
+    member: {
+      id: String(row.id),
+      name: String(row.name),
+      relationship: String(row.relationship),
+      ...legacyPayload,
+      tags: Array.isArray(row.tags) ? row.tags : [],
+      createdAt: new Date(row.created_at).toISOString(),
+      updatedAt: new Date(row.updated_at).toISOString(),
+    },
   }
 }
 
@@ -70,6 +111,10 @@ const uuidSchema = z.string().uuid('Invalid birthday ID')
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
+    if (!verifyCsrfOrigin(req)) {
+      return sendJson(res, 403, { error: 'Forbidden' })
+    }
+
     const user = await getAuthenticatedUser(req)
     if (!user) {
       return sendJson(res, 401, { error: 'Unauthorized' })
@@ -79,25 +124,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     if (req.method === 'GET') {
       const rows = (await sql`
-        SELECT id, user_id, name, relationship, birth_month, birth_day, birth_year,
+        SELECT id, name, relationship, birthdate_enc,
+               birth_month, birth_day, birth_year,
                tags, notes, gift_ideas, created_at, updated_at
         FROM public.birthdays
         WHERE user_id = ${user.id}
         ORDER BY created_at ASC
       `) as DbBirthdayRow[]
 
-      return sendJson(res, 200, { members: rows.map(rowToMember) })
+      const members: BirthdayMemberDto[] = []
+      for (const row of rows) {
+        const result = rowToMember(row, user.id)
+        members.push(result.member)
+        if (result.needsBackfill && result.encryptedPayload) {
+          await sql`
+            UPDATE public.birthdays
+            SET birthdate_enc = ${result.encryptedPayload},
+                birth_month = NULL,
+                birth_day = NULL,
+                birth_year = NULL,
+                notes = '',
+                gift_ideas = ''
+            WHERE id = ${row.id} AND user_id = ${user.id}
+          `
+        }
+      }
+
+      return sendJson(res, 200, { members })
     }
 
     if (req.method === 'POST') {
-      const body = parseBody<{ members?: unknown[]; id?: string } & Record<string, unknown>>(req)
-      if (!body) {
-        return sendJson(res, 400, { error: 'Invalid JSON body' })
+      const bodyResult = parseBody<{ members?: unknown[]; id?: string } & Record<string, unknown>>(req)
+      if (!bodyResult.ok) {
+        return sendJson(res, bodyResult.status, { error: bodyResult.error })
       }
 
+      const body = bodyResult.data
       const rawItems = Array.isArray(body.members) ? body.members : [body]
-      if (rawItems.length === 0 || rawItems.length > 200) {
-        return sendJson(res, 400, { error: 'Provide between 1 and 200 birthdays' })
+      if (rawItems.length === 0 || rawItems.length > 100) {
+        return sendJson(res, 400, { error: 'Provide between 1 and 100 birthdays' })
       }
 
       const savedMembers: BirthdayMemberDto[] = []
@@ -116,34 +181,46 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             : crypto.randomUUID()
 
         const d = parsed.data
-        const giftIdeasJson = JSON.stringify(d.giftIdeas)
+        const encryptedPayload = encryptForUser(
+          {
+            birthMonth: d.birthMonth,
+            birthDay: d.birthDay,
+            birthYear: d.birthYear,
+            notes: d.notes,
+            giftIdeas: d.giftIdeas,
+          } satisfies EncryptedSensitivePayload,
+          user.id
+        )
 
         const inserted = (await sql`
           INSERT INTO public.birthdays (
-            id, user_id, name, relationship, birth_month, birth_day, birth_year,
+            id, user_id, name, relationship, birthdate_enc,
+            birth_month, birth_day, birth_year,
             tags, notes, gift_ideas
           )
           VALUES (
-            ${candidateId}, ${user.id}, ${d.name}, ${d.relationship},
-            ${d.birthMonth}, ${d.birthDay}, ${d.birthYear},
-            ${d.tags}, ${d.notes}, ${giftIdeasJson}
+            ${candidateId}, ${user.id}, ${d.name}, ${d.relationship}, ${encryptedPayload},
+            NULL, NULL, NULL,
+            ${d.tags}, '', ''
           )
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name,
             relationship = EXCLUDED.relationship,
-            birth_month = EXCLUDED.birth_month,
-            birth_day = EXCLUDED.birth_day,
-            birth_year = EXCLUDED.birth_year,
+            birthdate_enc = EXCLUDED.birthdate_enc,
+            birth_month = NULL,
+            birth_day = NULL,
+            birth_year = NULL,
             tags = EXCLUDED.tags,
-            notes = EXCLUDED.notes,
-            gift_ideas = EXCLUDED.gift_ideas
+            notes = '',
+            gift_ideas = ''
           WHERE public.birthdays.user_id = ${user.id}
-          RETURNING id, user_id, name, relationship, birth_month, birth_day, birth_year,
+          RETURNING id, name, relationship, birthdate_enc,
+                    birth_month, birth_day, birth_year,
                     tags, notes, gift_ideas, created_at, updated_at
         `) as DbBirthdayRow[]
 
         if (inserted.length > 0) {
-          savedMembers.push(rowToMember(inserted[0]))
+          savedMembers.push(rowToMember(inserted[0], user.id).member)
         }
       }
 
@@ -151,11 +228,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'PUT') {
-      const body = parseBody<{ id?: unknown } & Record<string, unknown>>(req)
-      if (!body) {
-        return sendJson(res, 400, { error: 'Invalid JSON body' })
+      const bodyResult = parseBody<{ id?: unknown } & Record<string, unknown>>(req)
+      if (!bodyResult.ok) {
+        return sendJson(res, bodyResult.status, { error: bodyResult.error })
       }
 
+      const body = bodyResult.data
       const idCheck = uuidSchema.safeParse(body.id)
       if (!idCheck.success) {
         return sendJson(res, 400, { error: 'Valid birthday id is required' })
@@ -169,21 +247,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       const d = parsed.data
-      const giftIdeasJson = JSON.stringify(d.giftIdeas)
+      const encryptedPayload = encryptForUser(
+        {
+          birthMonth: d.birthMonth,
+          birthDay: d.birthDay,
+          birthYear: d.birthYear,
+          notes: d.notes,
+          giftIdeas: d.giftIdeas,
+        } satisfies EncryptedSensitivePayload,
+        user.id
+      )
 
       const updated = (await sql`
         UPDATE public.birthdays
         SET
           name = ${d.name},
           relationship = ${d.relationship},
-          birth_month = ${d.birthMonth},
-          birth_day = ${d.birthDay},
-          birth_year = ${d.birthYear},
+          birthdate_enc = ${encryptedPayload},
+          birth_month = NULL,
+          birth_day = NULL,
+          birth_year = NULL,
           tags = ${d.tags},
-          notes = ${d.notes},
-          gift_ideas = ${giftIdeasJson}
+          notes = '',
+          gift_ideas = ''
         WHERE id = ${idCheck.data} AND user_id = ${user.id}
-        RETURNING id, user_id, name, relationship, birth_month, birth_day, birth_year,
+        RETURNING id, name, relationship, birthdate_enc,
+                  birth_month, birth_day, birth_year,
                   tags, notes, gift_ideas, created_at, updated_at
       `) as DbBirthdayRow[]
 
@@ -191,13 +280,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return sendJson(res, 404, { error: 'Birthday not found' })
       }
 
-      return sendJson(res, 200, { member: rowToMember(updated[0]) })
+      return sendJson(res, 200, { member: rowToMember(updated[0], user.id).member })
     }
 
     if (req.method === 'DELETE') {
       const queryId = Array.isArray(req.query.id) ? req.query.id[0] : req.query.id
-      const body = parseBody<{ id?: unknown }>(req)
-      const rawId = queryId ?? body?.id
+      const rawId = queryId ?? (typeof req.body === 'object' && req.body ? (req.body as { id?: unknown }).id : undefined)
 
       const idCheck = uuidSchema.safeParse(rawId)
       if (!idCheck.success) {
@@ -219,7 +307,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Allow', 'GET, POST, PUT, DELETE')
     return sendJson(res, 405, { error: 'Method not allowed' })
   } catch (err) {
-    console.error('[api/birthdays] request failed:', err instanceof Error ? err.name : 'UnknownError')
+    console.error('[api/birthdays] error:', err instanceof Error ? err.name : 'UnknownError')
     return sendJson(res, 500, { error: 'Failed to process birthday request' })
   }
 }
