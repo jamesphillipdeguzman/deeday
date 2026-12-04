@@ -48,6 +48,7 @@ import {
 } from './lib/storage'
 import { parseStoredMembers } from './lib/validation'
 import { AuthModal } from './components/AuthModal'
+import { CelebrationOverlay } from './components/CelebrationOverlay'
 import { MemberModal } from './components/MemberModal'
 import { SettingsModal } from './components/SettingsModal'
 
@@ -477,7 +478,8 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-br from-purple-50 via-white to-pink-50 text-gray-900">
+    <div className="relative overflow-hidden min-h-screen flex flex-col bg-gradient-to-br from-purple-50 via-white to-pink-50 text-gray-900">
+      <CelebrationOverlay />
       <header className="border-b border-purple-100 bg-white/80 backdrop-blur sticky top-0 z-30">
         <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -537,7 +539,7 @@ function App() {
         </div>
       </header>
 
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-6">
+      <main className="relative z-10 flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-6">
         {!bannerDismissed && dueReminders.length > 0 && (
           <section
             aria-label="Upcoming birthday reminders"
@@ -821,7 +823,7 @@ function App() {
         )}
       </main>
 
-      <footer className="bg-cyan-900 text-white py-4 mt-12 text-center">
+      <footer className="relative z-10 bg-cyan-900 text-white py-4 mt-12 text-center">
         <p className="text-sm">© {new Date().getFullYear()} Deeday. All rights reserved.</p>
         <p className="text-xs mt-1 text-cyan-200">
           Timezone: {preferences.timezone} • Leap-day rule:{' '}
