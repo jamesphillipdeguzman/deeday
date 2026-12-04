@@ -498,8 +498,9 @@ function App() {
   return (
     <div className="relative overflow-hidden min-h-screen flex flex-col bg-gradient-to-br from-purple-50 via-white to-pink-50 dark:from-gray-950 dark:via-gray-950 dark:to-purple-950/30 text-gray-900 dark:text-gray-100">
       <CelebrationOverlay />
-      <header className="border-b border-purple-100 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur sticky top-0 z-30">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 overflow-hidden bg-white/75 dark:bg-slate-950/75 backdrop-blur-lg border-b border-purple-200/60 dark:border-purple-400/15 shadow-[inset_0_-1px_0_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_-1px_0_0_rgba(255,255,255,0.08)]">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 header-streaks" />
+        <div className="relative z-10 max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setView('landing')}
@@ -510,10 +511,10 @@ function App() {
               <Calendar className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-purple-900 dark:text-purple-200 group-hover:text-purple-700 dark:group-hover:text-purple-100 leading-tight transition">
+              <h1 className="text-xl font-bold text-[#4c1d95] dark:text-purple-100 group-hover:text-purple-700 dark:group-hover:text-white leading-tight transition">
                 Deeday
               </h1>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Never miss a special day</p>
+              <p className="text-xs text-gray-600 dark:text-gray-300">Never miss a special day</p>
             </div>
           </button>
 
