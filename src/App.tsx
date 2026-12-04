@@ -496,7 +496,7 @@ function App() {
   const showHero = view === 'landing' || !user || members.length === 0
 
   return (
-    <div className="relative overflow-hidden min-h-screen flex flex-col bg-gradient-to-br from-purple-50 via-white to-pink-50 dark:from-gray-950 dark:via-gray-950 dark:to-purple-950/30 text-gray-900 dark:text-gray-100">
+    <div className="relative overflow-x-clip min-h-screen flex flex-col bg-gradient-to-br from-purple-50 via-white to-pink-50 dark:from-gray-950 dark:via-gray-950 dark:to-purple-950/30 text-gray-900 dark:text-gray-100">
       <CelebrationOverlay />
       <header className="sticky top-0 z-30 overflow-hidden bg-white/75 dark:bg-slate-950/75 backdrop-blur-lg border-b border-purple-200/60 dark:border-purple-400/15 shadow-[inset_0_-1px_0_0_rgba(255,255,255,0.45)] dark:shadow-[inset_0_-1px_0_0_rgba(255,255,255,0.08)]">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 header-streaks" />
