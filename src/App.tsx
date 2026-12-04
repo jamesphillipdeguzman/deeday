@@ -18,13 +18,19 @@ import {
   Undo2,
 } from 'lucide-react'
 import type {
-  BirthdayCalculation,
   BirthdayMember,
   BirthdayMemberInput,
   SyncStatus,
   UserPreferences,
 } from './types/birthday'
 import { calculateBirthdayInfo, getDefaultPreferences } from './lib/birthday'
+import {
+  extractUniqueTags,
+  filterAndSortMembers,
+  type FilterTab,
+  type MemberWithCalc,
+  type SortOption,
+} from './lib/filterSort'
 import { downloadIcsFile, generateIcsContent } from './lib/ics'
 import { logger } from './lib/logger'
 import { dispatchBrowserNotifications, evaluateDueReminders } from './lib/reminders'
@@ -52,19 +58,11 @@ import { CelebrationOverlay } from './components/CelebrationOverlay'
 import { MemberModal } from './components/MemberModal'
 import { SettingsModal } from './components/SettingsModal'
 
-type FilterTab = 'all' | 'today' | 'month' | 'upcoming' | 'recent'
-type SortOption = 'soonest' | 'name' | 'age'
-
 interface ToastState {
   id: string
   type: 'info' | 'error' | 'success'
   message: string
   undoMember?: BirthdayMember
-}
-
-interface MemberWithCalc {
-  member: BirthdayMember
-  calc: BirthdayCalculation
 }
 
 function App() {
@@ -391,13 +389,17 @@ function App() {
     showToast('info', 'Signed out. Cleared session data.')
   }
 
-  const allTags = useMemo(() => {
-    const set = new Set<string>()
-    for (const m of members) {
-      for (const t of m.tags) set.add(t)
+  const allTags = useMemo(() => extractUniqueTags(members), [members])
+
+  // Auto-reset stale tag selection if the last member with that tag was edited or deleted
+  useEffect(() => {
+    if (
+      selectedTag !== 'all' &&
+      !allTags.some((t) => t.toLowerCase() === selectedTag.trim().toLowerCase())
+    ) {
+      setSelectedTag('all')
     }
-    return Array.from(set).sort((a, b) => a.localeCompare(b))
-  }, [members])
+  }, [allTags, selectedTag])
 
   const membersWithCalc = useMemo<MemberWithCalc[]>(() => {
     return members.map((member) => ({
@@ -406,35 +408,16 @@ function App() {
     }))
   }, [members, preferences])
 
-  const filteredAndSorted = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase()
-    const filtered = membersWithCalc.filter(({ member, calc }) => {
-      if (activeTab === 'today' && !calc.isToday) return false
-      if (activeTab === 'month' && !calc.isThisMonth) return false
-      if (activeTab === 'upcoming' && calc.daysUntil > 30) return false
-      if (activeTab === 'recent' && !calc.isRecent) return false
-      if (selectedTag !== 'all' && !member.tags.includes(selectedTag)) return false
-
-      if (!q) return true
-      return (
-        member.name.toLowerCase().includes(q) ||
-        member.relationship.toLowerCase().includes(q) ||
-        member.notes.toLowerCase().includes(q) ||
-        member.tags.some((t) => t.toLowerCase().includes(q)) ||
-        member.giftIdeas.some((g) => g.toLowerCase().includes(q))
-      )
-    })
-
-    return filtered.sort((a, b) => {
-      if (sortBy === 'name') return a.member.name.localeCompare(b.member.name)
-      if (sortBy === 'age') {
-        const ageA = a.calc.turningAge ?? Number.MAX_SAFE_INTEGER
-        const ageB = b.calc.turningAge ?? Number.MAX_SAFE_INTEGER
-        return ageA - ageB
-      }
-      return a.calc.daysUntil - b.calc.daysUntil
-    })
-  }, [membersWithCalc, searchTerm, activeTab, selectedTag, sortBy])
+  const filteredAndSorted = useMemo(
+    () =>
+      filterAndSortMembers(membersWithCalc, {
+        searchTerm,
+        activeTab,
+        selectedTag,
+        sortBy,
+      }),
+    [membersWithCalc, searchTerm, activeTab, selectedTag, sortBy]
+  )
 
   const renderSyncBadge = () => {
     if (!user) {
@@ -761,15 +744,27 @@ function App() {
 
                   {member.tags.length > 0 && (
                     <div className="flex flex-wrap gap-1">
-                      {member.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[11px]"
-                        >
-                          <Tag className="h-2.5 w-2.5" />
-                          {tag}
-                        </span>
-                      ))}
+                      {member.tags.map((tag) => {
+                        const isTagActive =
+                          selectedTag !== 'all' &&
+                          selectedTag.trim().toLowerCase() === tag.trim().toLowerCase()
+                        return (
+                          <button
+                            key={tag}
+                            type="button"
+                            aria-pressed={isTagActive}
+                            onClick={() => setSelectedTag(isTagActive ? 'all' : tag)}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] transition ${
+                              isTagActive
+                                ? 'bg-purple-600 text-white'
+                                : 'bg-purple-50 text-purple-700 hover:bg-purple-100'
+                            }`}
+                          >
+                            <Tag className="h-2.5 w-2.5" />
+                            {tag}
+                          </button>
+                        )
+                      })}
                     </div>
                   )}
 

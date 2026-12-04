@@ -47,4 +47,53 @@ describe('Deeday UI critical flows', () => {
     await user.click(screen.getByRole('button', { name: /undo/i }))
     expect(await screen.findByText('Clara Oswald')).toBeInTheDocument()
   })
+
+  it('toggles tag filter from card pill and auto-resets stale tag when member is deleted', async () => {
+    localStorage.setItem(
+      'deeday:members:v2',
+      JSON.stringify([
+        {
+          id: '1',
+          name: 'Alice',
+          birthMonth: 5,
+          birthDay: 10,
+          birthYear: 1990,
+          relationship: 'Sister',
+          tags: ['Family'],
+          notes: '',
+          giftIdeas: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '2',
+          name: 'Bob',
+          birthMonth: 8,
+          birthDay: 20,
+          birthYear: null,
+          relationship: 'Colleague',
+          tags: ['Work'],
+          notes: '',
+          giftIdeas: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByText('Alice')).toBeInTheDocument()
+    expect(screen.getByText('Bob')).toBeInTheDocument()
+
+    // Click Family tag pill on Alice's card
+    await user.click(screen.getByRole('button', { name: /^family$/i }))
+    expect(screen.getByText('Alice')).toBeInTheDocument()
+    expect(screen.queryByText('Bob')).not.toBeInTheDocument()
+
+    // Delete Alice -> stale tag 'Family' should auto-reset to 'all' so Bob reappears
+    await user.click(screen.getByRole('button', { name: /delete alice/i }))
+    expect(await screen.findByText('Bob')).toBeInTheDocument()
+  })
 })
