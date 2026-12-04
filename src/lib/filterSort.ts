@@ -64,9 +64,11 @@ export function filterAndSortMembers(
 
   return [...filtered].sort((a, b) => {
     if (options.sortBy === 'name') {
-      const nameDiff = a.member.name.localeCompare(b.member.name, undefined, {
-        sensitivity: 'base',
-      })
+      const nameDiff = a.member.name
+        .trim()
+        .localeCompare(b.member.name.trim(), undefined, {
+          sensitivity: 'base',
+        })
       return nameDiff !== 0 ? nameDiff : a.calc.daysUntil - b.calc.daysUntil
     }
 
@@ -77,7 +79,9 @@ export function filterAndSortMembers(
         const dayDiff = a.calc.daysUntil - b.calc.daysUntil
         return dayDiff !== 0
           ? dayDiff
-          : a.member.name.localeCompare(b.member.name, undefined, { sensitivity: 'base' })
+          : a.member.name.trim().localeCompare(b.member.name.trim(), undefined, {
+              sensitivity: 'base',
+            })
       }
       if (ageA === null) return 1
       if (ageB === null) return -1
@@ -85,12 +89,16 @@ export function filterAndSortMembers(
       const dayDiff = a.calc.daysUntil - b.calc.daysUntil
       return dayDiff !== 0
         ? dayDiff
-        : a.member.name.localeCompare(b.member.name, undefined, { sensitivity: 'base' })
+        : a.member.name.trim().localeCompare(b.member.name.trim(), undefined, {
+            sensitivity: 'base',
+          })
     }
 
     const dayDiff = a.calc.daysUntil - b.calc.daysUntil
     return dayDiff !== 0
       ? dayDiff
-      : a.member.name.localeCompare(b.member.name, undefined, { sensitivity: 'base' })
+      : a.member.name.trim().localeCompare(b.member.name.trim(), undefined, {
+          sensitivity: 'base',
+        })
   })
 }

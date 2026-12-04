@@ -96,4 +96,71 @@ describe('Deeday UI critical flows', () => {
     await user.click(screen.getByRole('button', { name: /delete alice/i }))
     expect(await screen.findByText('Bob')).toBeInTheDocument()
   })
+
+  it('reorders rendered birthday cards immediately when switching sort dropdown options', async () => {
+    localStorage.setItem(
+      'deeday:members:v2',
+      JSON.stringify([
+        {
+          id: '1',
+          name: 'Zoe',
+          birthMonth: 12,
+          birthDay: 30,
+          birthYear: 1985,
+          relationship: 'Friend',
+          tags: [],
+          notes: '',
+          giftIdeas: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '2',
+          name: 'Adam',
+          birthMonth: 12,
+          birthDay: 31,
+          birthYear: null,
+          relationship: 'Friend',
+          tags: [],
+          notes: '',
+          giftIdeas: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '3',
+          name: 'Maya',
+          birthMonth: 12,
+          birthDay: 29,
+          birthYear: 2010,
+          relationship: 'Friend',
+          tags: [],
+          notes: '',
+          giftIdeas: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByText('Zoe')).toBeInTheDocument()
+
+    const getCardOrder = () =>
+      screen.getAllByRole('heading', { level: 2 }).map((el) => el.textContent?.trim())
+
+    // Default sort ('soonest')
+    const sortSelect = screen.getByLabelText(/sort birthdays/i)
+    expect(sortSelect).toHaveValue('soonest')
+
+    // Switch to Name (A–Z)
+    await user.selectOptions(sortSelect, 'name')
+    expect(getCardOrder()).toEqual(['Adam', 'Maya', 'Zoe'])
+
+    // Switch to Turning Age (Maya 16 -> Zoe 41 -> Adam null at bottom)
+    await user.selectOptions(sortSelect, 'age')
+    expect(getCardOrder()).toEqual(['Maya', 'Zoe', 'Adam'])
+  })
 })
