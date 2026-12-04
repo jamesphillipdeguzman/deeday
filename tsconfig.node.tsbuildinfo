@@ -1,1 +1,1 @@
-{"root":["./vite.config.ts","./api/auth.ts","./api/birthdays.ts","./api/preferences.ts","./api/_lib/auth.ts","./api/_lib/crypto.ts","./api/_lib/db.ts","./api/_lib/http.ts","./api/_lib/validation.ts","./api/_lib/__tests__/security.test.ts"],"version":"5.9.3"}
+{"root":["./vite.config.ts","./api/auth.ts","./api/birthdays.ts","./api/export.ts","./api/preferences.ts","./api/_lib/auth.ts","./api/_lib/crypto.ts","./api/_lib/db.ts","./api/_lib/http.ts","./api/_lib/validation.ts","./api/_lib/__tests__/export.test.ts","./api/_lib/__tests__/security.test.ts"],"version":"5.9.3"}

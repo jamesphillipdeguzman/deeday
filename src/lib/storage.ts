@@ -16,6 +16,7 @@ const REMINDER_LOG_KEY = 'deeday:reminder_logs:v1'
 export interface AuthUser {
   id: string
   email: string
+  isAdmin?: boolean
 }
 
 export interface LocalLoadResult {
@@ -218,4 +219,30 @@ export async function upsertCloudPreferences(prefs: UserPreferences): Promise<vo
       browserNotificationsEnabled: prefs.browserNotificationsEnabled,
     }),
   })
+}
+
+export async function downloadAdminExport(format: 'csv' | 'json'): Promise<void> {
+  const res = await fetch(`/api/export?format=${format}`, {
+    method: 'GET',
+    credentials: 'include',
+  })
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string }
+    throw new Error(data.error || `Export failed (${res.status})`)
+  }
+
+  const blob = await res.blob()
+  const disposition = res.headers.get('content-disposition') ?? ''
+  const match = /filename="([^"]+)"/i.exec(disposition)
+  const fallbackName = `deeday-export-${new Date().toISOString().slice(0, 10)}.${format}`
+  const filename = match?.[1] ?? fallbackName
+
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  URL.revokeObjectURL(url)
 }

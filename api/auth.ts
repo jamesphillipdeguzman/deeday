@@ -5,6 +5,7 @@ import { z } from 'zod'
 import {
   clearSessionCookie,
   getAuthenticatedUser,
+  isAdminEmail,
   setSessionCookie,
   signSessionToken,
 } from './_lib/auth.js'
@@ -62,7 +63,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!user) {
         return sendJson(res, 401, { error: 'Not authenticated' })
       }
-      return sendJson(res, 200, { user })
+      return sendJson(res, 200, {
+        user: { ...user, isAdmin: isAdminEmail(user.email) },
+      })
     }
 
     if (req.method !== 'POST') {
@@ -92,7 +95,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!user) {
         return sendJson(res, 401, { error: 'Not authenticated' })
       }
-      return sendJson(res, 200, { user })
+      return sendJson(res, 200, {
+        user: { ...user, isAdmin: isAdminEmail(user.email) },
+      })
     }
 
     if (action !== 'register' && action !== 'login') {
@@ -135,7 +140,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const user = { id: String(inserted[0].id), email: String(inserted[0].email) }
       const token = await signSessionToken(user)
       setSessionCookie(res, token)
-      return sendJson(res, 201, { user })
+      return sendJson(res, 201, {
+        user: { ...user, isAdmin: isAdminEmail(user.email) },
+      })
     }
 
     // action === 'login'
@@ -160,7 +167,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const user = { id: String(row.id), email: String(row.email) }
     const token = await signSessionToken(user)
     setSessionCookie(res, token)
-    return sendJson(res, 200, { user })
+    return sendJson(res, 200, {
+      user: { ...user, isAdmin: isAdminEmail(user.email) },
+    })
   } catch (err) {
     console.error('[api/auth] error:', err instanceof Error ? err.name : 'UnknownError')
     return sendJson(res, 500, { error: 'Authentication service unavailable' })

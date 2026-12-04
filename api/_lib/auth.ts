@@ -9,6 +9,12 @@ export interface SessionUser {
   email: string
 }
 
+export function isAdminEmail(email: string): boolean {
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
+  if (!adminEmail) return false
+  return email.trim().toLowerCase() === adminEmail
+}
+
 function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET
   if (!secret || secret.length < 32) {

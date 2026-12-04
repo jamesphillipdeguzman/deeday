@@ -1022,6 +1022,7 @@ function App() {
         preferences={preferences}
         theme={theme}
         memberCount={members.length}
+        isAdmin={Boolean(user?.isAdmin)}
         onClose={() => setSettingsOpen(false)}
         onUpdatePreferences={(next) => void handleUpdatePreferences(next)}
         onUpdateTheme={handleUpdateTheme}

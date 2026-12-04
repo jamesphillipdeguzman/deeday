@@ -1,11 +1,23 @@
-import React, { useRef } from 'react'
-import { Bell, Calendar, Download, Monitor, Moon, Sun, Upload, X } from 'lucide-react'
+import React, { useRef, useState } from 'react'
+import {
+  Bell,
+  Calendar,
+  Download,
+  FileSpreadsheet,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  Sun,
+  Upload,
+  X,
+} from 'lucide-react'
 import type { LeapDayPolicy, UserPreferences } from '../types/birthday'
 import { getDefaultTimezone } from '../lib/birthday'
 import {
   getBrowserNotificationStatus,
   requestBrowserNotificationPermission,
 } from '../lib/reminders'
+import { downloadAdminExport } from '../lib/storage'
 import type { ThemePreference } from '../lib/theme'
 import { ALLOWED_REMINDER_OFFSETS } from '../lib/validation'
 
@@ -32,6 +44,7 @@ interface SettingsModalProps {
   preferences: UserPreferences
   theme: ThemePreference
   memberCount: number
+  isAdmin: boolean
   onClose: () => void
   onUpdatePreferences: (next: UserPreferences) => void
   onUpdateTheme: (next: ThemePreference) => void
@@ -45,6 +58,7 @@ export function SettingsModal({
   preferences,
   theme,
   memberCount,
+  isAdmin,
   onClose,
   onUpdatePreferences,
   onUpdateTheme,
@@ -53,7 +67,21 @@ export function SettingsModal({
   onImportJson,
 }: SettingsModalProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [adminExporting, setAdminExporting] = useState<'csv' | 'json' | null>(null)
+  const [adminExportError, setAdminExportError] = useState('')
   if (!isOpen) return null
+
+  const handleAdminExport = async (format: 'csv' | 'json') => {
+    setAdminExportError('')
+    setAdminExporting(format)
+    try {
+      await downloadAdminExport(format)
+    } catch (err) {
+      setAdminExportError(err instanceof Error ? err.message : 'Export failed')
+    } finally {
+      setAdminExporting(null)
+    }
+  }
 
   const defaultTz = getDefaultTimezone()
   const tzOptions = COMMON_TIMEZONES.includes(preferences.timezone)
@@ -294,6 +322,41 @@ export function SettingsModal({
             />
           </div>
         </div>
+
+        {isAdmin && (
+          <div className="border-t border-gray-200 dark:border-gray-800 pt-4 space-y-2">
+            <p className="text-sm font-medium text-purple-800 dark:text-purple-300 flex items-center gap-1.5">
+              <ShieldCheck className="h-4 w-4" />
+              Data Export (Admin)
+            </p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Download decrypted Neon records directly from the server.
+            </p>
+            <div className="grid sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={adminExporting !== null}
+                onClick={() => void handleAdminExport('csv')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-300 dark:border-purple-700 bg-purple-600 text-white hover:bg-purple-700 disabled:opacity-50 text-xs font-medium"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                {adminExporting === 'csv' ? 'Exporting CSV...' : 'Export CSV'}
+              </button>
+              <button
+                type="button"
+                disabled={adminExporting !== null}
+                onClick={() => void handleAdminExport('json')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-purple-300 dark:border-purple-700 text-purple-800 dark:text-purple-200 hover:bg-purple-50 dark:hover:bg-purple-950/60 disabled:opacity-50 text-xs font-medium"
+              >
+                <Download className="h-4 w-4" />
+                {adminExporting === 'json' ? 'Exporting JSON...' : 'Export JSON (Decrypted)'}
+              </button>
+            </div>
+            {adminExportError && (
+              <p className="text-xs text-red-600 dark:text-red-400">{adminExportError}</p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
