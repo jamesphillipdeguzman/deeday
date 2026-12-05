@@ -1,23 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Bell,
-  Cake,
   Calendar,
   Cloud,
   CloudOff,
-  Download,
-  Edit3,
+  GalleryHorizontal,
   Gift,
-  Heart,
+  LayoutGrid,
+  List,
   LogIn,
   LogOut,
   Plus,
   Search,
   Settings,
   Sparkles,
-  Star,
-  Tag,
-  Trash2,
   Undo2,
 } from 'lucide-react'
 import type {
@@ -26,12 +22,7 @@ import type {
   SyncStatus,
   UserPreferences,
 } from './types/birthday'
-import {
-  calculateBirthdayInfo,
-  formatMilestoneText,
-  getDefaultPreferences,
-} from './lib/birthday'
-import { getAgeTheme, getInitials } from './lib/ageTheme'
+import { calculateBirthdayInfo, getDefaultPreferences } from './lib/birthday'
 import {
   extractUniqueTags,
   filterAndSortMembers,
@@ -70,6 +61,7 @@ import {
 import { parseStoredMembers } from './lib/validation'
 import { AuthModal } from './components/AuthModal'
 import { CelebrationOverlay } from './components/CelebrationOverlay'
+import { EventViews, type ViewMode } from './components/EventViews'
 import { MemberModal } from './components/MemberModal'
 import { SettingsModal } from './components/SettingsModal'
 
@@ -78,6 +70,18 @@ interface ToastState {
   type: 'info' | 'error' | 'success'
   message: string
   undoMember?: BirthdayMember
+}
+
+const VIEW_MODE_KEY = 'deeday:view-mode'
+
+function getStoredViewMode(): ViewMode {
+  try {
+    const raw = localStorage.getItem(VIEW_MODE_KEY)
+    if (raw === 'grid' || raw === 'list' || raw === 'carousel') return raw
+  } catch {
+    // Ignore storage errors
+  }
+  return 'grid'
 }
 
 function App() {
@@ -104,6 +108,16 @@ function App() {
   const [toast, setToast] = useState<ToastState | null>(null)
   const [theme, setTheme] = useState<ThemePreference>(() => getStoredTheme())
   const [view, setView] = useState<'landing' | 'dashboard'>('dashboard')
+  const [viewMode, setViewMode] = useState<ViewMode>(() => getStoredViewMode())
+
+  const handleUpdateViewMode = (nextMode: ViewMode) => {
+    setViewMode(nextMode)
+    try {
+      localStorage.setItem(VIEW_MODE_KEY, nextMode)
+    } catch {
+      // Ignore storage errors
+    }
+  }
 
   useEffect(() => {
     applyTheme(theme)
@@ -739,6 +753,39 @@ function App() {
                 <option value="name">Sort: Name (A–Z)</option>
                 <option value="age">Sort: Turning Age</option>
               </select>
+
+              <div
+                role="group"
+                aria-label="View mode"
+                className="inline-flex rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-100 dark:bg-gray-800 p-0.5"
+              >
+                {(
+                  [
+                    { mode: 'grid', label: 'Grid', Icon: LayoutGrid },
+                    { mode: 'list', label: 'List', Icon: List },
+                    { mode: 'carousel', label: 'Carousel', Icon: GalleryHorizontal },
+                  ] as { mode: ViewMode; label: string; Icon: typeof LayoutGrid }[]
+                ).map(({ mode, label, Icon }) => {
+                  const active = viewMode === mode
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-label={`${label} view`}
+                      aria-pressed={active}
+                      onClick={() => handleUpdateViewMode(mode)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium transition ${
+                        active
+                          ? 'bg-white dark:bg-gray-900 text-purple-700 dark:text-purple-300 shadow-sm'
+                          : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200'
+                      }`}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span className="hidden md:inline">{label}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           </div>
 
@@ -816,190 +863,19 @@ function App() {
             </button>
           </div>
         ) : (
-          <div
-            key={`${activeTab}-${eventTypeFilter}-${selectedTag}-${sortBy}`}
-            className="grid sm:grid-cols-2 gap-4"
-          >
-            {filteredAndSorted.map(({ member, calc }, index) => {
-              const eventType = member.eventType ?? 'birthday'
-              const milestoneText = formatMilestoneText(
-                eventType,
-                calc.turningAge,
-                calc.isToday
-              )
-              const ageTheme = getAgeTheme({
-                member,
-                turningAge: calc.turningAge,
-                isToday: calc.isToday,
-              })
-              return (
-              <article
-                key={member.id}
-                style={{
-                  ...ageTheme.style,
-                  animationDelay: `${Math.min(index * 45, 360)}ms`,
-                }}
-                className={`bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm rounded-2xl border p-4 shadow-sm flex flex-col justify-between gap-3 milestone-card-enter ${ageTheme.cardClass} ${
-                  calc.isToday
-                    ? 'ring-2 ring-pink-300 dark:ring-pink-800/70'
-                    : ''
-                }`}
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div
-                        aria-hidden="true"
-                        className={`h-10 w-10 rounded-full shrink-0 inline-flex items-center justify-center text-xs font-bold ${ageTheme.avatarClass}`}
-                      >
-                        {getInitials(member.name)}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                          {eventType === 'anniversary' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
-                              <Heart className="h-3 w-3" />
-                              Anniversary
-                            </span>
-                          ) : eventType === 'special_day' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-                              <Star className="h-3 w-3" />
-                              {member.eventLabel || 'Special Day'}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
-                              <Cake className="h-3 w-3" />
-                              Birthday
-                            </span>
-                          )}
-                          <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${ageTheme.badgeClass}`}
-                          >
-                            {ageTheme.badgeText}
-                          </span>
-                          {calc.isLeapDayBirthday && (
-                            <span
-                              title="Leap-day date (Feb 29)"
-                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200"
-                            >
-                              Leap Day
-                            </span>
-                          )}
-                        </div>
-                        <h2 className="font-bold text-gray-900 dark:text-gray-100 text-base truncate">
-                          {member.name}
-                        </h2>
-                        <p className="text-xs text-gray-600 dark:text-gray-400">{member.relationship}</p>
-                      </div>
-                    </div>
-
-                    <span
-                      className={`shrink-0 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                        calc.isToday
-                          ? 'bg-pink-600 text-white'
-                          : calc.daysUntil <= 7
-                            ? 'bg-purple-100 dark:bg-purple-900/60 text-purple-800 dark:text-purple-200'
-                            : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
-                      }`}
-                    >
-                      {calc.isToday
-                        ? 'Today!'
-                        : calc.daysUntil === 1
-                          ? 'Tomorrow'
-                          : `${calc.daysUntil} days`}
-                    </span>
-                  </div>
-
-                  <p className="text-sm text-purple-800 dark:text-purple-300 font-medium flex items-center gap-1.5">
-                    <Sparkles className="h-3.5 w-3.5 text-purple-500 dark:text-purple-400" />
-                    <span>{calc.formattedDate}</span>
-                    {milestoneText && (
-                      <span className="text-gray-600 dark:text-gray-400 font-normal">
-                        • {milestoneText}
-                      </span>
-                    )}
-                  </p>
-
-                  {calc.isRecent && (
-                    <p className="text-xs text-amber-700 dark:text-amber-300">
-                      Celebrated {calc.daysSinceLast} day{calc.daysSinceLast === 1 ? '' : 's'} ago
-                    </p>
-                  )}
-
-                  {member.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {member.tags.map((tag) => {
-                        const isTagActive =
-                          selectedTag !== 'all' &&
-                          selectedTag.trim().toLowerCase() === tag.trim().toLowerCase()
-                        return (
-                          <button
-                            key={tag}
-                            type="button"
-                            aria-pressed={isTagActive}
-                            onClick={() => setSelectedTag(isTagActive ? 'all' : tag)}
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] transition ${
-                              isTagActive
-                                ? 'bg-purple-600 text-white'
-                                : 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 hover:bg-purple-100 dark:hover:bg-purple-900/60'
-                            }`}
-                          >
-                            <Tag className="h-2.5 w-2.5" />
-                            {tag}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  )}
-
-                  {member.giftIdeas.length > 0 && (
-                    <p className="text-xs text-gray-600 dark:text-gray-400">
-                      <span className="font-medium text-gray-700 dark:text-gray-300">Gifts:</span>{' '}
-                      {member.giftIdeas.join(', ')}
-                    </p>
-                  )}
-
-                  {member.notes && (
-                    <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2">{member.notes}</p>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-end gap-1.5 pt-2 border-t border-gray-100 dark:border-gray-800">
-                  <button
-                    type="button"
-                    onClick={() => handleExportSingleIcs(member)}
-                    aria-label={`Export ${member.name}'s birthday to calendar`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    .ics
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingMember(member)
-                      setMemberModalOpen(true)
-                    }}
-                    aria-label={`Edit ${member.name}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/60"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" />
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteMember(member)}
-                    aria-label={`Delete ${member.name}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete
-                  </button>
-                </div>
-              </article>
-              )
-            })}
-          </div>
+          <EventViews
+            items={filteredAndSorted}
+            viewMode={viewMode}
+            filterKey={`${searchTerm}-${activeTab}-${eventTypeFilter}-${selectedTag}-${sortBy}`}
+            selectedTag={selectedTag}
+            onToggleTag={setSelectedTag}
+            onEdit={(member) => {
+              setEditingMember(member)
+              setMemberModalOpen(true)
+            }}
+            onDelete={(member) => void handleDeleteMember(member)}
+            onExportIcs={handleExportSingleIcs}
+          />
         )}
       </main>
 

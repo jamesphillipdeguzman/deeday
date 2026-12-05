@@ -210,4 +210,63 @@ describe('Deeday UI critical flows', () => {
     await user.selectOptions(typeSelect, 'anniversary')
     expect(screen.getByText('James & Angel')).toBeInTheDocument()
   })
+
+  it('switches between Grid, List, and Carousel views, persists mode, and navigates slides', async () => {
+    localStorage.setItem(
+      'deeday:members:v2',
+      JSON.stringify([
+        {
+          id: '1',
+          name: 'Alice',
+          eventType: 'birthday',
+          eventLabel: null,
+          birthMonth: 5,
+          birthDay: 10,
+          birthYear: 1990,
+          relationship: 'Sister',
+          tags: [],
+          notes: '',
+          giftIdeas: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: '2',
+          name: 'Bob',
+          eventType: 'birthday',
+          eventLabel: null,
+          birthMonth: 8,
+          birthDay: 20,
+          birthYear: 2018,
+          relationship: 'Nephew',
+          tags: [],
+          notes: '',
+          giftIdeas: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ])
+    )
+
+    const user = userEvent.setup()
+    render(<App />)
+
+    expect(await screen.findByText('Alice')).toBeInTheDocument()
+
+    // Switch to List view
+    await user.click(screen.getByRole('button', { name: /list view/i }))
+    expect(localStorage.getItem('deeday:view-mode')).toBe('list')
+    expect(screen.getByText('Bob')).toBeInTheDocument()
+
+    // Switch to Carousel view
+    await user.click(screen.getByRole('button', { name: /carousel view/i }))
+    expect(localStorage.getItem('deeday:view-mode')).toBe('carousel')
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /next card/i }))
+    expect(screen.getByText('2 / 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /previous card/i }))
+    expect(screen.getByText('1 / 2')).toBeInTheDocument()
+  })
 })
