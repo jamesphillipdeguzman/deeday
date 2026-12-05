@@ -31,6 +31,7 @@ import {
   formatMilestoneText,
   getDefaultPreferences,
 } from './lib/birthday'
+import { getAgeTheme, getInitials } from './lib/ageTheme'
 import {
   extractUniqueTags,
   filterAndSortMembers,
@@ -815,56 +816,81 @@ function App() {
             </button>
           </div>
         ) : (
-          <div className="grid sm:grid-cols-2 gap-4">
-            {filteredAndSorted.map(({ member, calc }) => {
+          <div
+            key={`${activeTab}-${eventTypeFilter}-${selectedTag}-${sortBy}`}
+            className="grid sm:grid-cols-2 gap-4"
+          >
+            {filteredAndSorted.map(({ member, calc }, index) => {
               const eventType = member.eventType ?? 'birthday'
               const milestoneText = formatMilestoneText(
                 eventType,
                 calc.turningAge,
                 calc.isToday
               )
+              const ageTheme = getAgeTheme({
+                member,
+                turningAge: calc.turningAge,
+                isToday: calc.isToday,
+              })
               return (
               <article
                 key={member.id}
-                className={`bg-white dark:bg-gray-900 rounded-2xl border p-4 shadow-sm flex flex-col justify-between gap-3 transition ${
+                style={{
+                  ...ageTheme.style,
+                  animationDelay: `${Math.min(index * 45, 360)}ms`,
+                }}
+                className={`bg-white/90 dark:bg-gray-900/90 backdrop-blur-sm rounded-2xl border p-4 shadow-sm flex flex-col justify-between gap-3 milestone-card-enter ${ageTheme.cardClass} ${
                   calc.isToday
-                    ? 'border-pink-400 ring-2 ring-pink-200 dark:ring-pink-900/60'
-                    : 'border-purple-100 dark:border-gray-800'
+                    ? 'ring-2 ring-pink-300 dark:ring-pink-800/70'
+                    : ''
                 }`}
               >
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                        {eventType === 'anniversary' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
-                            <Heart className="h-3 w-3" />
-                            Anniversary
-                          </span>
-                        ) : eventType === 'special_day' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-                            <Star className="h-3 w-3" />
-                            {member.eventLabel || 'Special Day'}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
-                            <Cake className="h-3 w-3" />
-                            Birthday
-                          </span>
-                        )}
-                        {calc.isLeapDayBirthday && (
-                          <span
-                            title="Leap-day date (Feb 29)"
-                            className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200"
-                          >
-                            Leap Day
-                          </span>
-                        )}
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        aria-hidden="true"
+                        className={`h-10 w-10 rounded-full shrink-0 inline-flex items-center justify-center text-xs font-bold ${ageTheme.avatarClass}`}
+                      >
+                        {getInitials(member.name)}
                       </div>
-                      <h2 className="font-bold text-gray-900 dark:text-gray-100 text-base">
-                        {member.name}
-                      </h2>
-                      <p className="text-xs text-gray-600 dark:text-gray-400">{member.relationship}</p>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                          {eventType === 'anniversary' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300">
+                              <Heart className="h-3 w-3" />
+                              Anniversary
+                            </span>
+                          ) : eventType === 'special_day' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+                              <Star className="h-3 w-3" />
+                              {member.eventLabel || 'Special Day'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
+                              <Cake className="h-3 w-3" />
+                              Birthday
+                            </span>
+                          )}
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${ageTheme.badgeClass}`}
+                          >
+                            {ageTheme.badgeText}
+                          </span>
+                          {calc.isLeapDayBirthday && (
+                            <span
+                              title="Leap-day date (Feb 29)"
+                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200"
+                            >
+                              Leap Day
+                            </span>
+                          )}
+                        </div>
+                        <h2 className="font-bold text-gray-900 dark:text-gray-100 text-base truncate">
+                          {member.name}
+                        </h2>
+                        <p className="text-xs text-gray-600 dark:text-gray-400">{member.relationship}</p>
+                      </div>
                     </div>
 
                     <span

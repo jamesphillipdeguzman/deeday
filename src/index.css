@@ -101,3 +101,124 @@
       rgba(88, 28, 135, 0.2) 100%
     );
 }
+
+@keyframes stageFloat {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -3px, 0);
+  }
+}
+
+@keyframes stagePulseRing {
+  0% {
+    box-shadow: 0 0 0 0 var(--stage-border, rgba(16, 185, 129, 0.45));
+  }
+  70% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes stageShimmer {
+  0% {
+    background-position: -150% 0;
+  }
+  100% {
+    background-position: 150% 0;
+  }
+}
+
+@keyframes stageHeartbeatGlow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--stage-accent-soft, rgba(217, 119, 6, 0.2)), var(--stage-glow);
+  }
+  50% {
+    box-shadow: 0 0 0 4px var(--stage-accent-soft, rgba(217, 119, 6, 0.25)), var(--stage-glow);
+  }
+}
+
+@keyframes milestoneCardEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@layer components {
+  .milestone-card-enter {
+    animation: milestoneCardEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+    will-change: transform, opacity;
+  }
+
+  .stage-card {
+    border-color: var(--stage-border);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .stage-card:hover {
+    transform: translate3d(0, -2px, 0);
+    box-shadow: var(--stage-glow);
+  }
+
+  .stage-card.stage-anim-shimmer:hover {
+    background-image: linear-gradient(
+      115deg,
+      transparent 20%,
+      var(--stage-accent-soft) 50%,
+      transparent 80%
+    );
+    background-size: 200% 100%;
+    animation: stageShimmer 1.4s ease-in-out;
+  }
+
+  .stage-card.stage-anim-glow {
+    box-shadow: var(--stage-glow);
+  }
+
+  .stage-avatar-ring {
+    border: 2px solid var(--stage-accent);
+    background-color: var(--stage-accent-soft);
+    color: var(--stage-accent);
+  }
+
+  .stage-avatar-ring.stage-anim-pulse {
+    animation: stagePulseRing 2.6s ease-out infinite;
+  }
+
+  .stage-avatar-ring.stage-anim-glow {
+    animation: stageHeartbeatGlow 3.2s ease-in-out infinite;
+  }
+
+  .stage-badge {
+    border: 1px solid var(--stage-border);
+    background-color: var(--stage-accent-soft);
+    color: var(--stage-accent);
+  }
+
+  .stage-badge.stage-anim-float {
+    animation: stageFloat 3.4s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .milestone-card-enter,
+  .stage-card,
+  .stage-card:hover,
+  .stage-card.stage-anim-shimmer:hover,
+  .stage-avatar-ring.stage-anim-pulse,
+  .stage-avatar-ring.stage-anim-glow,
+  .stage-badge.stage-anim-float {
+    animation: none !important;
+    transform: none !important;
+  }
+}

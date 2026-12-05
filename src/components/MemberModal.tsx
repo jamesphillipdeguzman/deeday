@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Cake, Heart, Plus, Star, X } from 'lucide-react'
 import type { BirthdayMember, BirthdayMemberInput, EventType } from '../types/birthday'
+import { getAgeTheme, getInitials } from '../lib/ageTheme'
 import { daysInMonth } from '../lib/birthday'
 import { validateMemberInput } from '../lib/validation'
 
@@ -152,6 +153,16 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
     { value: 'anniversary', label: 'Anniversary', Icon: Heart },
     { value: 'special_day', label: 'Special Day', Icon: Star },
   ]
+
+  const parsedPreviewYear =
+    knowBirthYear && /^\d{4}$/.test(birthYear.trim()) ? Number(birthYear.trim()) : null
+  const previewTheme = getAgeTheme({
+    eventType,
+    eventLabel: eventLabel.trim() || null,
+    birthMonth,
+    birthDay,
+    birthYear: parsedPreviewYear,
+  })
 
   return (
     <div
@@ -337,6 +348,28 @@ export function MemberModal({ isOpen, editingMember, onClose, onSave }: MemberMo
               />
               {errors.birthYear && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{errors.birthYear}</p>}
             </div>
+          </div>
+
+          {/* Live Life-Stage Theme Preview */}
+          <div
+            style={previewTheme.style}
+            className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-800/50"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`h-8 w-8 rounded-full shrink-0 inline-flex items-center justify-center text-xs font-bold ${previewTheme.avatarClass}`}
+              >
+                {getInitials(name || typeLabel)}
+              </span>
+              <span className="text-xs text-gray-600 dark:text-gray-400 truncate">
+                Live card theme preview
+              </span>
+            </div>
+            <span
+              className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${previewTheme.badgeClass}`}
+            >
+              {previewTheme.badgeText}
+            </span>
           </div>
 
           <div>
